@@ -51,6 +51,34 @@ export class HotDesk {
     return this.world.stations.filter((s) => s.kind === 'workstation' && !s.takenBy && !s.reservedBy);
   }
 
+  // Populate a mode with coworkers who are already at their desks. This uses
+  // the same desk-selection and reachability rules as live arrivals, but skips
+  // the lift walk and arrival chatter.
+  seed(count) {
+    const lift = this.world.lift;
+    let seated = 0;
+    while (seated < count) {
+      const bot = { tile: { ...lift.tile }, state: 'walk', walkT: Math.random() * 6 };
+      const choice = this.chooseDesk(bot);
+      if (!choice) break;
+      bot.mesh = makePerson({ shirt: pick(SHIRTS), tie: Math.random() < 0.3 });
+      this.game.scene.add(bot.mesh);
+      this.assign(bot, choice);
+      this.bots.push(bot);
+
+      const destination = choice.path.at(-1);
+      const p = this.world.toWorld(destination.c, destination.r);
+      bot.mesh.position.set(p.x, 0, p.z);
+      bot.tile = { ...destination };
+      bot.waypoints = [];
+      this.arrive(bot);
+      if (bot.state !== 'sitting') break;
+      this.seat(bot, false);
+      seated++;
+    }
+    return seated;
+  }
+
   update(dt) {
     const g = this.game;
     if (!this.started && g.clockMinutes() >= TUNING.hotDeskStart) {
@@ -250,7 +278,7 @@ export class HotDesk {
     desk.bump = { x: bot.seat.x, z: bot.seat.z, r: 0.18 };
   }
 
-  seat(bot) {
+  seat(bot, announce = true) {
     const desk = bot.desk;
     const chair = desk.model.userData.chair;
     desk.chairHome ??= { pos: chair.position.clone(), rot: chair.rotation.y };
@@ -263,7 +291,7 @@ export class HotDesk {
     bot.mesh.position.set(bot.seat.x, 0.15, bot.seat.z);
     bot.mesh.rotation.y = bot.seatRot;
     bot.state = 'seated';
-    if (Math.random() < 0.5) this.game.ui.bubble(bot.mesh, pick(LINES));
+    if (announce && Math.random() < 0.5) this.game.ui.bubble(bot.mesh, pick(LINES));
   }
 
   animateDoors(dt) {

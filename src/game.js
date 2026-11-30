@@ -194,7 +194,7 @@ export class Game {
     this.time = 0;
     this.orders = [];
     this.nextOrderId = 1;
-    this.spawnIn = this.mode === 'townhall' ? TUNING.townhallWarmup[0] : TUNING.firstOrderDelay;
+    this.spawnIn = this.mode === 'townhall' ? TUNING.townhallFirstStoryDelay : TUNING.firstOrderDelay;
     this.spawnInterval = TUNING.spawnStart;
     this.confidence = TUNING.startConfidence;
     this.score = 0;
@@ -206,6 +206,9 @@ export class Game {
     this.overload = false; // town hall finale: same simple rules, requests pile up until the backlog bursts
     this.chaosIn = TUNING.chaosStart; // town hall: set per story ticket in updateAchievements
     this.chaosN = 0; // town hall takes its interruptions in turn, so the story shows all of them
+    this.townhallChaosPending = false;
+    this.townhallFinalePending = false;
+    this.cinematic = null;
     this.slowT = 0;
     this.peekIn = 25; // Ross leans in to check on you every 25s, starting after the first delivery
     this.outageT = 0;
@@ -219,6 +222,7 @@ export class Game {
     this.mode = mode;
     this.reset();
     this.setStations();
+    if (this.townhall) this.hotdesk.seed(TUNING.townhallDeskOccupants);
     // "Check In": the lift sets off up the glass shaft straight away and the
     // camera glides from the menu shot into the player's eyes inside it
     this.state = 'intro';
@@ -336,7 +340,7 @@ export class Game {
 
   // Mouse look (called from main.js with pointer-lock movement deltas)
   look(dx, dy) {
-    if (this.state !== 'playing' && !this.riding()) return;
+    if (this.cinematic || (this.state !== 'playing' && !this.riding())) return;
     this.yaw -= dx * LOOK_SENS;
     this.pitch = clamp(this.pitch - dy * LOOK_SENS, -MAX_PITCH, MAX_PITCH);
   }
@@ -350,6 +354,11 @@ export class Game {
   // -------------------------------------------------------------------------
   update(dt, input) {
     if (this.state === 'intro') this.updateIntro(dt, input);
+    if (this.cinematic) {
+      if (this.state === 'playing') this.updateCinematic(dt);
+      this.animateWorld(dt);
+      return;
+    }
     this.animateWorld(dt);
     if (this.state !== 'playing') return;
     this.time += dt;
@@ -1041,6 +1050,10 @@ export class Game {
       sfx.email();
     };
     this.spawnIn -= dt;
+    if (this.townhallFinalePending) {
+      if (!this.townhallChaosPending && !this.distracted()) this.beginTownhallOverload();
+      return;
+    }
     if (this.overload) {
       // finale: made-up requests arrive faster and faster until the backlog bursts
       if (this.spawnIn <= 0) {
@@ -1050,11 +1063,9 @@ export class Game {
         this.spawnInterval = Math.max(1.5, this.spawnInterval * 0.9);
         this.spawnIn = this.spawnInterval;
       }
-    } else if (!this.orders.length && this.spawnIn <= 0 && !this.distracted()) { // don't pop the next story over a distraction
+    } else if (!this.orders.length && this.spawnIn <= 0 && !this.townhallChaosPending && !this.distracted()) { // don't pop the next story over a distraction
       const t = TOWNHALL_TICKETS[this.achieved.length];
       add(t.name, t.from, 90, false, t.story); // story tickets have no clock (the time is never counted down)
-      if (this.achieved.length % 2 === 0) this.orders[0].distracted = true; // only every 2nd ticket gets an interruption
-      this.chaosIn = TUNING.townhallWarmup[1][this.achieved.length] ?? 3; // its one interruption comes this long after the pop-up docks
     }
     for (const o of this.orders) {
       if (o.story) continue;
@@ -1084,17 +1095,26 @@ export class Game {
     o.done = true;
     this.done.push(o);
     if (this.done.length > 6) this.done.shift(); // the ticket row keeps the 6 most recent wins
-    this.spawnIn = TUNING.townhallWarmup[2]; // let the "Delivered!" banner clear and the player breathe before the next story
+    this.spawnIn = TUNING.townhallStoryGap; // let the "Delivered!" banner clear and the player breathe before the next story
     this.ui.banner(`🏆 ${o.recipe.name}`, `Delivered! ${this.achieved.length} of ${TOWNHALL_TICKETS.length}`, 'good');
     this.ui.thumbsUp(pick(THUMBS_UP));
     if (st.npc) this.npcSay(st, 'Outstanding work.');
+    if (this.achieved.length % 2 === 0) {
+      this.townhallChaosPending = true;
+      this.chaosIn = TUNING.townhallStoryGap; // let the delivery banner finish before the reveal
+    }
     if (this.achieved.length < TOWNHALL_TICKETS.length) return;
-    // all done: same simple rules, but now the requests never stop
+    // The sixth guaranteed distraction gets its full reveal before the finale starts.
+    this.townhallFinalePending = true;
+  }
+
+  beginTownhallOverload() {
+    this.townhallFinalePending = false;
     this.overload = true;
     this.spawnInterval = 4;
     this.spawnIn = 4;
     this.chaosIn = 6;
-    setTimeout(() => this.ui.banner('✅ ALL ACHIEVEMENTS DELIVERED', 'But the requests keep coming...', 'warn'), 2500);
+    this.ui.banner('✅ ALL ACHIEVEMENTS DELIVERED', 'But the requests keep coming...', 'warn');
   }
 
   // green beam over the next place to go (town hall demo only)
@@ -1179,74 +1199,180 @@ export class Game {
         this.ui.banner('📧 OUTLOOK IS BACK', 'You have 1,204 unread emails. As you were.', 'good');
       }
     }
-    // town hall story: one interruption on every 2nd ticket, a few seconds after its pop-up has docked
+    // Town hall story interruptions are durable milestones. They survive a speed-run delivery,
+    // and the next ticket waits until the interruption has actually started and been handled.
     const story = this.townhall && !this.overload;
-    const ticket = story && this.orders[0];
-    if (story && (!ticket || ticket.distracted || this.time - ticket.born < TUNING.storyHold + 1)) return;
+    if (story && !this.townhallChaosPending) return;
+    if (story && this.distracted()) return;
     this.chaosIn -= dt;
     if (this.chaosIn > 0) return;
-    const [a, b] = this.overload ? [8, 12] : story ? [2, 2] : TUNING.chaosEvery; // story: retry soon if it had to wait
+    const [a, b] = this.overload ? [8, 12] : story ? [2, 2] : TUNING.chaosEvery;
     this.chaosIn = a + Math.random() * (b - a);
     const noPlants = (l) => (TUNING.plantsEvent ? l : l.filter((e) => e !== 'plants'));
     const events = noPlants(['incident', 'replyall', 'audit', 'plants', 'papers']);
     if (this.townhall && this.distracted()) return; // one interruption story at a time
-    const list = story ? ['meeting', 'training', 'outage', 'incident', 'papers'] : noPlants(['plants', 'papers', 'incident']);
+    if (story) {
+      const event = this.triggerTownhallChaos();
+      if (!event) return;
+      this.townhallChaosPending = false;
+      this.startCinematic(event);
+      return;
+    }
+    const list = noPlants(['plants', 'papers', 'incident']);
     this.triggerChaos(this.townhall ? list[this.chaosN++ % list.length] : pick(events));
-    if (ticket) ticket.distracted = true;
+  }
+
+  // Try each staged event at most once. A missing/occupied target must not consume the
+  // milestone; advancing through the list also prevents one unavailable prop deadlocking it.
+  triggerTownhallChaos() {
+    const list = ['meeting', 'training', 'outage', 'incident', 'papers'];
+    for (let i = 0; i < list.length; i++) {
+      const kind = list[this.chaosN++ % list.length];
+      const event = this.triggerChaos(kind);
+      if (event) return event;
+    }
+    return null;
   }
 
   triggerChaos(kind0) {
+    const revealSecs = this.townhall && !this.overload ? TUNING.townhallCutscene.reduce((n, v) => n + v, 0) : 0;
+    const revealMs = revealSecs ? revealSecs * 1000 : undefined;
     switch (kind0) {
       case 'incident': {
         let options = this.world.stations.filter((s) => s.key === 'S' && !s.fire);
         if (!options.length) options = this.world.stations.filter((s) => s.key === 'W' && !s.fire && !s.takenBy);
-        if (!options.length) return;
+        if (!options.length) return null;
         const st = pick(options);
         if (st.item && st.item.type !== 'playbook') { st.item.dispose(); st.item = null; }
         this.setFire(st, true);
-        if (this.mode === 'townhall') this.ui.banner('🔥 FIRE!', `Walk up to it and ${holdHint().replace('Hold', 'hold')}`, 'bad');
+        if (this.mode === 'townhall') this.ui.banner('🔥 FIRE!', `Walk up to it and ${holdHint().replace('Hold', 'hold')}`, 'bad', revealMs);
         else this.ui.banner('🔥 PRODUCTION INCIDENT!', `Someone deployed on a Friday. Grab the 🧯 Playbook and ${keyHint('work')} on the fire!`, 'bad');
         sfx.alarm();
-        break;
+        return { kind: kind0, target: st };
       }
       case 'plants':
       case 'papers': {
         const kind = kind0 === 'plants' ? 'water' : 'shred';
-        if (!this.chores.start(kind)) return;
+        if (!this.chores.start(kind)) return null;
+        const target = this.chores.list[this.chores.list.length - 1];
         const how = `Walk up and ${(this.townhall ? holdHint() : `hold ${keyHint('work')}`).replace('Hold', 'hold')}`;
-        if (kind === 'water') this.ui.banner('🥀 THE PLANTS ARE WILTING!', `Nobody watered them since the reorg. ${how} to water each one.`, 'warn');
-        else this.ui.banner('📄 CONFIDENTIAL PAPERS!', `Someone left the board pack on the shredder. ${how} to shred it.`, 'warn');
+        if (kind === 'water') this.ui.banner('🥀 THE PLANTS ARE WILTING!', `Nobody watered them since the reorg. ${how} to water them.`, 'warn', revealMs);
+        else this.ui.banner('📄 CONFIDENTIAL PAPERS!', `Someone left the board pack on the shredder. ${how} to shred it.`, 'warn', revealMs);
         sfx.email();
-        break;
+        return { kind: kind0, target };
       }
       case 'meeting':
       case 'training': {
-        if (!this.chores.start(kind0)) return;
+        if (!this.chores.start(kind0)) return null;
+        const target = this.chores.list[this.chores.list.length - 1];
         const hold = holdHint().replace('Hold', 'hold');
-        if (kind0 === 'meeting') this.ui.banner('🗣️ NEEDLESS MEETING!', `Pat, Lorna and Shiv "just need 10 minutes". Face them in the Meeting Room and ${hold} until it's over.`, 'warn');
-        else this.ui.banner('🎓 eAcademy: MANDATORY TRAINING OVERDUE', `Timesheet Compliance Policy (Planview). Face the wall TV and ${hold} through every slide.`, 'warn');
+        if (kind0 === 'meeting') this.ui.banner('🗣️ NEEDLESS MEETING!', `Pat, Lorna and Shiv "just need 10 minutes". Face them in the Meeting Room and ${hold} until it's over.`, 'warn', revealMs);
+        else this.ui.banner('🎓 eAcademy: MANDATORY TRAINING OVERDUE', `Timesheet Compliance Policy (Planview). Face the wall TV and ${hold} through every slide.`, 'warn', revealMs);
         sfx.email();
-        break;
+        return { kind: kind0, target };
       }
       case 'outage': {
         this.outageT = OUTAGE_TIME;
-        this.ui.banner('📧 MICROSOFT 364 IS DOWN', "You can't move or do anything until it's back. Nobody can. Have you tried turning it off and on again?", 'bad', OUTAGE_TIME * 1000);
+        this.ui.banner('📧 MICROSOFT 364 IS DOWN', "You can't move or do anything until it's back. Nobody can. Have you tried turning it off and on again?", 'bad', (OUTAGE_TIME + revealSecs) * 1000);
         sfx.alarm();
-        break;
+        return { kind: kind0, target: this.player };
       }
       case 'replyall': {
         this.slowT = 10;
         this.ui.setStatus('📨 Reply-All Storm: movement slowed');
         this.ui.banner('📨 REPLY-ALL STORM!', '"Please remove me from this list" ×400. Your inbox is melting — you move at half speed.', 'warn');
         sfx.email();
-        break;
+        return { kind: kind0, target: this.player };
       }
       case 'audit': {
         this.ui.banner('🕵️ SURPRISE AUDIT!', 'The Auditor needs something delivered ASAP. Like, yesterday.', 'warn');
         this.spawnOrder({ urgent: true, time: 50, maxTier: 0, requester: 'Auditor' });
-        break;
+        return { kind: kind0, target: this.world.stations.find((s) => s.kind === 'deliver') ?? this.player };
       }
     }
+    return null;
+  }
+
+  // A four-second, unskippable reveal for the six staged town hall interruptions.
+  // Gameplay time is frozen by update() while this object exists; animateWorld() keeps
+  // the office and the distraction itself moving underneath the camera.
+  startCinematic(event) {
+    const cam = this.camera;
+    const from = cam.position.clone();
+    const fromQ = cam.quaternion.clone();
+    const shot = this.cinematicShot(event, from);
+    const mid = from.clone().lerp(shot.position, 0.5);
+    mid.y += Math.min(1.4, Math.max(0.5, from.distanceTo(shot.position) * 0.12));
+    const matrix = new THREE.Matrix4().lookAt(shot.position, shot.lookAt, cam.up);
+    const [out, hold, back] = TUNING.townhallCutscene;
+    this.cinematic = {
+      event, t: 0, out, hold, back,
+      curve: new THREE.CatmullRomCurve3([from, mid, shot.position]),
+      fromQ,
+      toQ: new THREE.Quaternion().setFromRotationMatrix(matrix),
+      fromFov: cam.fov,
+      toFov: 55,
+    };
+    this.beacon.visible = false;
+    this.highlight.visible = false;
+  }
+
+  cinematicShot({ kind, target }, from) {
+    const at = target?.getWorldPosition
+      ? target.getWorldPosition(new THREE.Vector3())
+      : target?.model?.getWorldPosition
+        ? target.model.getWorldPosition(new THREE.Vector3())
+        : new THREE.Vector3(target?.x ?? this.player.position.x, 0, target?.z ?? this.player.position.z);
+
+    if (kind === 'training') {
+      const lookAt = at.clone();
+      const tan = Math.tan(THREE.MathUtils.degToRad(55 / 2));
+      const d = Math.max(1.05 / tan, 1.55 / (tan * this.camera.aspect));
+      return { position: at.clone().add(new THREE.Vector3(0, 0, d)), lookAt };
+    }
+
+    if (kind === 'outage') {
+      const lookAt = this.player.position.clone().add(new THREE.Vector3(0, 1.05, 0));
+      const forward = this.camera.getWorldDirection(new THREE.Vector3());
+      const right = new THREE.Vector3().crossVectors(forward, this.camera.up).normalize();
+      const position = lookAt.clone().addScaledVector(forward, -3.2).addScaledVector(right, 1.2);
+      position.y += 1.2;
+      return { position, lookAt };
+    }
+
+    const height = kind === 'papers' ? 0.9 : kind === 'incident' ? 1.15 : 1.3;
+    const lookAt = at.clone();
+    lookAt.y = height;
+    const towardPlayer = from.clone().sub(lookAt);
+    towardPlayer.y = 0;
+    if (towardPlayer.lengthSq() < 0.01) towardPlayer.set(0, 0, 1);
+    towardPlayer.normalize();
+    const position = lookAt.clone().addScaledVector(towardPlayer, kind === 'meeting' ? 3.8 : 3.1);
+    position.y = height + 1.2;
+    return { position, lookAt };
+  }
+
+  updateCinematic(dt) {
+    const c = this.cinematic;
+    c.t += dt;
+    if (c.t < c.out + c.hold + c.back) return;
+    this.cinematic = null;
+    this.showBody(false);
+  }
+
+  renderCinematicCamera() {
+    const c = this.cinematic;
+    const ease = (k) => k * k * (3 - 2 * k);
+    let k;
+    if (c.t < c.out) k = ease(c.t / c.out);
+    else if (c.t < c.out + c.hold) k = 1;
+    else k = 1 - ease(Math.min(1, (c.t - c.out - c.hold) / c.back));
+    this.camera.position.copy(c.curve.getPoint(k));
+    this.camera.quaternion.copy(c.fromQ).slerp(c.toQ, k);
+    this.camera.fov = THREE.MathUtils.lerp(c.fromFov, c.toFov, k);
+    this.camera.updateProjectionMatrix();
+    const p = this.player.position;
+    this.showBody(Math.hypot(this.camera.position.x - p.x, this.camera.position.y - p.y - EYE_HEIGHT, this.camera.position.z - p.z) > 1.1);
   }
 
   // -------------------------------------------------------------------------
@@ -1329,6 +1455,10 @@ export class Game {
       const w = window.innerWidth, h = window.innerHeight;
       cam.setViewOffset(w, h, -shift * w, 0, w, h);
     } else if (cam.view?.enabled) cam.clearViewOffset();
+    if (this.cinematic) {
+      this.renderCinematicCamera();
+      return;
+    }
     if (this.state === 'menu' && cam.isCamera) {
       // main menu: hovering high over Kent St, looking down on the office floor
       // with the Westpac logo still in view below it, panning slowly left and right

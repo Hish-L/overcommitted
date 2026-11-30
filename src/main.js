@@ -222,7 +222,7 @@ function frame(now) {
   else if (game.state === 'intro' && (pressed.has('Enter') || pressed.has('Space'))) game.skipIntro();
 
   city.update(performance.now() / 1000);
-  touch.update(game, device.touch && (game.state === 'playing' || game.state === 'intro'));
+  touch.update(game, device.touch && !game.cinematic && (game.state === 'playing' || game.state === 'intro'));
   game.update(dt, input);
   if (game.state !== 'menu') ui.render(game, game.state === 'playing' ? dt : 0);
   if (game.state === 'over') unlockPointer();
@@ -230,7 +230,7 @@ function frame(now) {
   ui.renderLabels(game.labelsOn);
   if (game.state === 'menu') heroes.render(performance.now() / 1000);
   // held item on top of everything (its own scene, depth cleared)
-  if ((game.held || game.chores.can.visible) && game.state !== 'menu') {
+  if ((game.held || game.chores.can.visible) && game.state !== 'menu' && !game.cinematic) {
     renderer.autoClear = false;
     renderer.clearDepth();
     renderer.render(game.view.scene, game.view.camera);

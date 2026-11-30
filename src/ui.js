@@ -75,6 +75,11 @@ export class UI {
     const bl = game.orders.length;
     const counting = game.townhall && !game.overload; // town hall: achievements so far, until the finale
     const left = Math.max(0, Math.ceil(TUNING.townhallTimeLimit - game.time));
+    const time = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+    $('#townhall-time').textContent = time;
+    $('#townhall-timer').setAttribute('aria-label', `${time} remaining`);
+    $('#townhall-timer').classList.toggle('warning', left <= 60 && left > 20);
+    $('#townhall-timer').classList.toggle('critical', left <= 20);
     $('#backlog-box label').textContent = counting ? `Achievements · ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : 'Backlog';
     $('#backlog').textContent = counting ? `${game.achieved.length} / ${TOWNHALL_TICKETS.length}` : `${bl} / ${TUNING.maxBacklog}`;
     $('#backlog-box').classList.toggle('danger', !counting && bl >= TUNING.maxBacklog - 2);
@@ -85,6 +90,7 @@ export class UI {
       $('#work-bar div').style.background = `#${bar.color.toString(16).padStart(6, '0')}`;
     }
     document.body.classList.toggle('townhall', game.mode === 'townhall');
+    document.body.classList.toggle('cinematic', !!game.cinematic);
     document.body.classList.toggle('tv-view', game.tvView > 0.5); // watching the eAcademy TV up close
     // full controls for the first stretch, then just the essentials
     $('#controls').classList.toggle('mini', game.time > CONTROLS_FULL_FOR);
@@ -267,6 +273,7 @@ export class UI {
     $('#toasts').innerHTML = '';
     $('#banner').className = '';
     $('#title-card').classList.remove('show');
+    document.body.classList.remove('cinematic');
     this.setStatus(null);
     this.lastHeldKey = null;
   }

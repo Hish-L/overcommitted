@@ -6,6 +6,15 @@ import { GROUND, facadeBox, westpacGlass } from './city.js';
 
 const FLOOR = new Set(['.', '@']);
 const DESK_SCALE = 1.05; // cubicle desks are drawn 5% larger than a tile
+const photoUrl = (name) => `${import.meta.env.BASE_URL}posters/${name}`;
+const PHOTO_POSTERS = [
+  { url: photoUrl('rj-titanic.jpg'), aspect: 1672 / 941 },
+  { url: photoUrl('rj-fighter-jet.jpg'), aspect: 1536 / 1024 },
+  { url: photoUrl('rj-action-hero.jpg'), aspect: 1536 / 1024 },
+  { url: photoUrl('rj-lemonade.jpg'), aspect: 1536 / 1024 },
+  { url: photoUrl('rj-secret-agent.jpg'), aspect: 1536 / 1024 },
+];
+const FIGHTER_JET_POSTER = PHOTO_POSTERS[1].url;
 
 export function buildWorld(scene, { shadowSize = 2048 } = {}) {
   const H = BASE_MAP.length;
@@ -293,6 +302,13 @@ export function buildWorld(scene, { shadowSize = 2048 } = {}) {
       d.userData.slide = sx * 0.45;
       return d;
     });
+    // The fighter-jet photo is wallpapered across the inside of both doors.
+    // Each panel is a UV-mapped image half and moves with its own door.
+    const doorPhoto = M.makeSplitPhoto(FIGHTER_JET_POSTER, { width: 0.92, height: 0.92 / 1.5 });
+    doors.forEach((door, i) => {
+      doorPhoto[i].position.set(0, 0.25, 0.016);
+      door.add(doorPhoto[i]);
+    });
     return { x, z: z0 + 1.2, doors, car };
   }
 
@@ -475,6 +491,15 @@ export function buildWorld(scene, { shadowSize = 2048 } = {}) {
       ch.rotation.y = (Math.random() - 0.5) * 0.1;
       scene.add(ch);
     }
+
+    // Five framed photos, evenly distributed along the full oak table. They
+    // sit at its window edge so the work surface and chairs stay usable.
+    PHOTO_POSTERS.forEach(({ url, aspect }, i) => {
+      const width = 1.55, height = width / aspect;
+      const poster = M.makePhotoPoster(url, { width, height });
+      poster.position.set(x0 + ((i + 0.5) * (x1 - x0)) / PHOTO_POSTERS.length, 0.84 + height / 2, oak[0].z - M.OAK_DEPTH / 2 + 0.08);
+      scene.add(poster);
+    });
   }
 
   const tileAt = (x, z) => {

@@ -177,10 +177,11 @@ export const TUNING = {
   storyHold: 7,              // town hall: seconds a story ticket stays popped up mid-screen before it joins the queue
   startConfidence: 100,
   firstOrderDelay: 1.5,
-  // town hall warm-up: [secs before the first story, secs after each story docks before its
-  // interruption (calm first, then quicker), secs of quiet between stories]
-  townhallWarmup: [6, [15, 8, 4], 4],
+  townhallFirstStoryDelay: 6,
+  townhallStoryGap: 4,       // delivery banner breathing room; also delays a queued distraction
+  townhallCutscene: [0.9, 2.2, 0.9], // glide to the distraction, hold the shot, glide back
   townhallTimeLimit: 270,    // town hall: the demo ends on the achievements screen at 4:30
+  townhallDeskOccupants: 5,  // extra coworkers already seated when the demo begins
   spawnStart: 28,            // seconds between new initiatives at start
   spawnMin: 7,               // ...and it only gets worse
   spawnDecay: 0.92,          // multiplier per spawned initiative
@@ -193,7 +194,7 @@ export const TUNING = {
   fireDrain: 2.0,            // confidence/sec per burning rack
   fireSpreadTime: 12,        // seconds until an unattended fire spreads
   extinguishTime: 1.4,
-  plantsEvent: false,        // plant-watering distraction on/off
+  plantsEvent: true,         // plant-watering distraction on/off
   choreDrain: 0.25,          // confidence/sec per unwatered planter / unshredded paper pile
   tierUnlock: [0, 60, 150],  // seconds into the game each tier unlocks
   chaosStart: 90,

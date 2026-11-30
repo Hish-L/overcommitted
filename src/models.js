@@ -1023,6 +1023,46 @@ export function makePoster(text, color) {
   return m;
 }
 
+// A small framed photograph for the office's table-top displays and lift art.
+// The image loads asynchronously through Three's texture loader; keeping the
+// frame as real geometry means it still has a convincing silhouette and shadow.
+export function makePhotoPoster(url, { width = 1.5, height = 1, frame = 0.055 } = {}) {
+  const g = new THREE.Group();
+  const backing = box(width + frame * 2, height + frame * 2, 0.035, 0x171717, {
+    roughness: 0.45,
+    metalness: 0.15,
+  });
+  g.add(backing);
+
+  const texture = new THREE.TextureLoader().load(url);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  const photo = new THREE.Mesh(
+    new THREE.PlaneGeometry(width, height),
+    new THREE.MeshStandardMaterial({ map: texture, roughness: 0.62, metalness: 0 })
+  );
+  photo.position.z = 0.021;
+  photo.castShadow = true;
+  g.add(photo);
+  return g;
+}
+
+// Two unframed halves of one photograph. Each half has its own geometry UVs
+// but shares a texture, so attaching them to a pair of sliding doors keeps the
+// image seamless while closed and makes it separate naturally as they open.
+export function makeSplitPhoto(url, { width = 0.92, height = width / 1.5 } = {}) {
+  const texture = new THREE.TextureLoader().load(url);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  const material = new THREE.MeshStandardMaterial({ map: texture, roughness: 0.72, metalness: 0 });
+  return [0, 1].map((half) => {
+    const geometry = new THREE.PlaneGeometry(width / 2, height);
+    const uv = geometry.attributes.uv;
+    for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) * 0.5 + half * 0.5);
+    const panel = new THREE.Mesh(geometry, material);
+    panel.castShadow = true;
+    return panel;
+  });
+}
+
 // ---------------------------------------------------------------------------
 // Items
 // ---------------------------------------------------------------------------

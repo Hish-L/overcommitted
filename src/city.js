@@ -32,6 +32,100 @@ function canvasTex(w, h, draw, repeat = true) {
   return t;
 }
 
+function seeded(seed) {
+  return () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+}
+
+// A small set of painted cloud textures gives us soft volume without
+// the cost of transparent 3D particle fields (important on phones).
+function cloudTexture(seed) {
+  const rnd = seeded(seed);
+  return canvasTex(512, 256, (g, w, h) => {
+    const puff = (x, y, rx, ry, inner, outer) => {
+      g.save();
+      g.translate(x, y);
+      g.scale(rx, ry);
+      const grad = g.createRadialGradient(-0.12, -0.2, 0.04, 0, 0, 1);
+      grad.addColorStop(0, inner);
+      grad.addColorStop(0.62, inner);
+      grad.addColorStop(1, outer);
+      g.fillStyle = grad;
+      g.beginPath();
+      g.arc(0, 0, 1, 0, Math.PI * 2);
+      g.fill();
+      g.restore();
+    };
+
+    // A soft blue-grey underside gives the white billows just enough depth to
+    // remain visible against the original overcast sky.
+    for (let i = 0; i < 14; i++) {
+      const x = 65 + i * 30 + (rnd() - 0.5) * 24;
+      puff(x, 170 + rnd() * 20, 48 + rnd() * 48, 22 + rnd() * 18,
+        'rgba(150,162,177,.5)', 'rgba(150,162,177,0)');
+    }
+    for (let i = 0; i < 22; i++) {
+      const x = 48 + rnd() * 416;
+      const arch = Math.abs(x - w / 2) / (w / 2);
+      const y = 100 + arch * 48 + rnd() * 50;
+      const size = 42 + rnd() * 48;
+      puff(x, y, size, size * (0.55 + rnd() * 0.2),
+        'rgba(232,237,242,.96)', 'rgba(205,214,224,0)');
+    }
+    for (let i = 0; i < 12; i++) {
+      const x = 70 + rnd() * 372;
+      const y = 86 + rnd() * 70;
+      const size = 25 + rnd() * 37;
+      puff(x, y, size, size * 0.62,
+        'rgba(255,255,255,.98)', 'rgba(225,232,239,0)');
+    }
+  }, false);
+}
+
+function cloudSky(world) {
+  const skyGeo = new THREE.SphereGeometry(1400, 32, 16);
+  const cols = [];
+  const top = new THREE.Color(0x8a9bb0), hor = new THREE.Color(0xb4bac4);
+  const pos = skyGeo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const k = Math.max(0, pos.getY(i) / 1400);
+    const c = hor.clone().lerp(top, Math.pow(k, 0.6));
+    cols.push(c.r, c.g, c.b);
+  }
+  skyGeo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+  const dome = new THREE.Mesh(skyGeo, new THREE.MeshBasicMaterial({
+    vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false,
+  }));
+  dome.renderOrder = -10;
+  world.add(dome);
+
+  const cloudMaps = [cloudTexture(11), cloudTexture(29), cloudTexture(47)];
+  const clouds = new THREE.Group();
+  const sprites = [];
+  const rnd = seeded(90210);
+  for (let i = 0; i < 19; i++) {
+    const angle = (i / 19) * Math.PI * 2 + (rnd() - 0.5) * 0.24;
+    const radius = 390 + rnd() * 390;
+    const y = 105 + rnd() * 260;
+    const width = 120 + rnd() * 220;
+    const cloud = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: cloudMaps[i % cloudMaps.length], transparent: true,
+      opacity: 0.78 + rnd() * 0.18, depthWrite: false, fog: false,
+    }));
+    cloud.position.set(Math.cos(angle) * radius, y, Math.sin(angle) * radius);
+    cloud.scale.set(width, width * (0.38 + rnd() * 0.1), 1);
+    cloud.renderOrder = -5;
+    cloud.userData.baseY = y;
+    cloud.userData.phase = rnd() * Math.PI * 2;
+    clouds.add(cloud);
+    sprites.push(cloud);
+  }
+  world.add(clouds);
+  return { clouds, sprites };
+}
+
 // One texture tile = one structural bay wide x one floor high.
 function curtainWall({ glass, mullion, spandrel, spandrelH = 0.28, vary = 0.1 }) {
   return canvasTex(64, 64, (g, w, h) => {
@@ -711,18 +805,7 @@ function mergeStatic(root) {
 export function buildCity(scene, W, H) {
   const world = scene;
   scene = new THREE.Group(); // static content collects here, then gets merged
-  // sky dome
-  const skyGeo = new THREE.SphereGeometry(1400, 32, 16);
-  const cols = [];
-  const top = new THREE.Color(0x8a9bb0), hor = new THREE.Color(0xb4bac4);
-  const pos = skyGeo.attributes.position;
-  for (let i = 0; i < pos.count; i++) {
-    const k = Math.max(0, pos.getY(i) / 1400);
-    const c = hor.clone().lerp(top, Math.pow(k, 0.6));
-    cols.push(c.r, c.g, c.b);
-  }
-  skyGeo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
-  world.add(new THREE.Mesh(skyGeo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false })));
+  const atmosphere = cloudSky(world);
 
   // ground with a street grid aligned to 30-unit blocks (our tower centred on one)
   const st = streetTexture();
@@ -831,6 +914,12 @@ export function buildCity(scene, W, H) {
   const ferries = [ferry(world), ferry(world), ferry(world)];
   return {
     update(t) {
+      // Almost imperceptible high-altitude drift; the bob keeps stacked cloud
+      // silhouettes from reading as a single rotating wallpaper.
+      atmosphere.clouds.rotation.y = t * 0.0014;
+      for (const cloud of atmosphere.sprites) {
+        cloud.position.y = cloud.userData.baseY + Math.sin(t * 0.055 + cloud.userData.phase) * 3;
+      }
       // ferries crossing Darling Harbour and the main harbour
       const f0 = ((t * 4) % 260) - 150;
       ferries[0].position.set(f0, GROUND + 0.4, -135);

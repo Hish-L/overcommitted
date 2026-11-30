@@ -116,9 +116,8 @@ export class Chores {
     let targets = [];
     if (kind === 'water') {
       const p = this.world.planters;
-      if (p.length < 3 || p.some((s) => s.chore)) return false;
-      const i = Math.floor(Math.random() * (p.length - 2));
-      targets = p.slice(i, i + 3); // three in a row, so you water your way along
+      if (!p.length || p.some((s) => s.chore)) return false;
+      targets = [p[Math.floor(Math.random() * p.length)]];
     } else {
       const st = { shred: this.shredder, meeting: this.meeting, training: this.world.tv }[kind];
       if (st && !st.chore && !st.fire) targets = [st];
