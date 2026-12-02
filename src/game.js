@@ -5,7 +5,7 @@ import { ITEMS, PROCESS, RECIPES, REQUESTERS, STATIONS, TOWNHALL_STATIONS, TOWNH
 import { makePlayer, makeItemMesh, emojiSprite, emojiTexture, tickMatrix, labelSprite } from './models.js';
 import { HotDesk } from './hotdesk.js';
 import { Phil } from './phil.js';
-import { makeFire, animateFire } from './world.js';
+import { makeFire, animateFire, makeExtinguisher, makeSpray, sprayJet, smokeBurst, updateSpray } from './world.js';
 import { Chores, CHORES } from './chores.js';
 import { sfx } from './audio.js';
 import { device, keyHint } from './device.js';
@@ -30,7 +30,7 @@ const MEETING_LINES = ["Let's take this offline.", 'Can everyone see my screen?'
 const TURN_SPEED = 2.6; // rad/s for arrow-key turning
 const pick = (arr) => arr[(Math.random() * arr.length) | 0];
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const _v = new THREE.Vector3(), _q = new THREE.Quaternion(), _e = new THREE.Euler(); // camera scratch
+const _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _m = new THREE.Matrix4(); // camera scratch
 const MAX_PITCH = 10 * Math.PI / 180; // look up/down limit
 
 const STATION_FOR = {};
@@ -127,6 +127,13 @@ export class Game {
     this.youTag.userData.always = true; // the one label that shows before you're on the floor
     scene.add(this.youTag);
     this.showBody(false);
+    // fire extinguisher in the player's hands (only seen in the pulled-back fire shot)
+    this.extinguisher = makeExtinguisher();
+    this.extinguisher.position.set(0.1, 0.58, 0.26);
+    this.extinguisher.visible = false;
+    this.player.userData.body.add(this.extinguisher);
+    this.spray = makeSpray(scene);
+    this.extAt = new THREE.Vector3();
 
     // held items live in their own little scene, drawn on top of the world so
     // they never clip into desks or walls (see main.js render)
@@ -189,9 +196,14 @@ export class Game {
     this.walkT = 0;
     this.wobble = 0;
     this.working = false;
+    this.spraying = null;
+    this.extLinger = this.extView = 0;
     this.target = null;
 
     this.time = 0;
+    // town hall countdown: frozen until the first story ticket has landed in the queue
+    this.clock = 0;
+    this.clockIn = null;
     this.orders = [];
     this.nextOrderId = 1;
     this.spawnIn = this.mode === 'townhall' ? TUNING.townhallFirstStoryDelay : TUNING.firstOrderDelay;
@@ -319,7 +331,16 @@ export class Game {
       this.walkT += dt * 9;
       this.wobble = k < 1 ? 1 : 0;
     }
-    if (prev < TITLE.level && t >= TITLE.level && t < TITLE.sca) this.ui.titleCard('LEVEL <span>6</span>', TITLE.levelFor * 1000);
+    if (prev < TITLE.level && t >= TITLE.level && t < TITLE.sca) this.ui.titleCard('LEVEL <span class="odo"><span style="transform: translateY(-6em)">6<br>5<br>4<br>3<br>2<br>1</span></span>', TITLE.levelFor * 1000);
+    // odometer: the digit strip rolls down 1 → 6 over the first two seconds of the card,
+    // easing into each floor with a short pause (and a tick), then holds on 6
+    if (t >= TITLE.level && t < TITLE.sca) {
+      const p = Math.min(5, (t - TITLE.level) * 2.5), i = Math.floor(p);
+      const pos = i + smooth(Math.min(1, (p - i) * 1.6));
+      const strip = document.querySelector('#title-card .odo > span');
+      if (strip) strip.style.transform = `translateY(${(pos - 5) * 1.2}em)`; // strip is 6..1, so it rolls down
+      if (i > Math.floor(Math.min(5, Math.max(0, (prev - TITLE.level) * 2.5)))) sfx.pickup();
+    }
     if (prev < TITLE.sca && t >= TITLE.sca && t < TITLE.end) this.ui.titleCard('<span>SCA</span>', 2000, true);
     if (t >= TITLE.end) this.finishIntro();
   }
@@ -335,6 +356,7 @@ export class Game {
     this.player.rotation.y = this.yaw;
     this.wobble = 0;
     this.ui.show('#hud', true);
+    if (this.townhall) this.ui.introTimer(); // big in the middle after "SCA", then up to its corner
     if (!this.townhall) this.ui.toast('Welcome to the Cyber Division! Leadership has a few small asks...', 'info');
   }
 
@@ -362,7 +384,8 @@ export class Game {
     this.animateWorld(dt);
     if (this.state !== 'playing') return;
     this.time += dt;
-    if (this.townhall && this.time >= TUNING.townhallTimeLimit) return this.endGame('townhall');
+    if (this.clockIn !== null && (this.clockIn -= dt) <= 0) this.clock += dt;
+    if (this.townhall && this.clock >= TUNING.townhallTimeLimit) return this.endGame('townhall');
 
     this.updatePlayer(dt, input);
     this.updateStations(dt);
@@ -460,6 +483,7 @@ export class Game {
     if (input.pressed('Space') || input.pressed('KeyJ')) this.interact();
 
     this.working = false;
+    this.spraying = null;
     // town hall demo: Space is the only action key, so holding it works too
     if (input.down('KeyE') || input.down('KeyL') || (this.mode === 'townhall' && input.down('Space'))) this.work(dt);
 
@@ -544,6 +568,8 @@ export class Game {
     ud.body.scale.set(1 - bounce * 0.035 * w, 1 + bounce * 0.07 * w, 1 - bounce * 0.035 * w); // squash & stretch
     if (this.held) {
       ud.armL.rotation.x = ud.armR.rotation.x = -1.3;
+    } else if (this.spraying) {
+      ud.armL.rotation.x = ud.armR.rotation.x = -1.15 + Math.sin(this.time * 40) * 0.03;
     } else if (this.working) {
       ud.armL.rotation.x = -1.0 + Math.sin(this.time * 30) * 0.25;
       ud.armR.rotation.x = -1.0 - Math.sin(this.time * 30) * 0.25;
@@ -786,9 +812,13 @@ export class Game {
         return;
       }
       this.working = true;
+      this.spraying = st;
       st.extT += dt;
-      if (Math.random() < dt * 10) sfx.type();
+      if (Math.random() < dt * 30) sfx.hiss();
       if (st.extT >= TUNING.extinguishTime) {
+        const at = this.fireCentre(st);
+        smokeBurst(this.spray, at.set(st.slot.x, at.y, st.slot.z));
+        this.extLinger = 1.6; // hold the shot on the smoke clearing
         this.setFire(st, false);
         sfx.done();
         this.ui.float(st.slot, 'Incident resolved! Post-mortem scheduled for 3 hours.', 'good');
@@ -999,6 +1029,10 @@ export class Game {
     }
   }
 
+  fireCentre(st) {
+    return this.extAt.copy(st.fireFx.position).setY(st.fireFx.position.y + 1.0); // base of the flames
+  }
+
   spreadFire(st) {
     const neighbors = [[1, 0], [-1, 0], [0, 1], [0, -1]]
       .map(([dc, dr]) => this.world.cell(st.c + dc, st.r + dr)?.station)
@@ -1066,6 +1100,7 @@ export class Game {
     } else if (!this.orders.length && this.spawnIn <= 0 && !this.townhallChaosPending && !this.distracted()) { // don't pop the next story over a distraction
       const t = TOWNHALL_TICKETS[this.achieved.length];
       add(t.name, t.from, 90, false, t.story); // story tickets have no clock (the time is never counted down)
+      this.clockIn ??= TUNING.storyHold; // the town hall countdown starts once you've been handed the first one
     }
     for (const o of this.orders) {
       if (o.story) continue;
@@ -1094,14 +1129,13 @@ export class Game {
     this.achieved.push(o.recipe.name);
     o.done = true;
     this.done.push(o);
-    if (this.done.length > 6) this.done.shift(); // the ticket row keeps the 6 most recent wins
-    this.spawnIn = TUNING.townhallStoryGap; // let the "Delivered!" banner clear and the player breathe before the next story
-    this.ui.banner(`🏆 ${o.recipe.name}`, `Delivered! ${this.achieved.length} of ${TOWNHALL_TICKETS.length}`, 'good');
+    if (this.done.length > 2) this.done.shift(); // the ticket row keeps the 2 most recent wins
+    this.spawnIn = TUNING.townhallStoryGap; // let the player breathe before the next story
     this.ui.thumbsUp(pick(THUMBS_UP));
     if (st.npc) this.npcSay(st, 'Outstanding work.');
     if (this.achieved.length % 2 === 0) {
       this.townhallChaosPending = true;
-      this.chaosIn = TUNING.townhallStoryGap; // let the delivery banner finish before the reveal
+      this.chaosIn = TUNING.townhallStoryGap; // a breather after the delivery before the reveal
     }
     if (this.achieved.length < TOWNHALL_TICKETS.length) return;
     // The sixth guaranteed distraction gets its full reveal before the finale starts.
@@ -1352,6 +1386,39 @@ export class Game {
     return { position, lookAt };
   }
 
+  // Frame the fire from in front of the burning station (its face normal, so the
+  // camera never ends up behind a rack or desk), swung off to one side so the jet
+  // and the player both show. Each side is checked for a clear view of the fire;
+  // straight out from the face is the fallback and is always the open aisle.
+  startExtShot() {
+    const st = this.spraying, p = this.player.position;
+    const face = new THREE.Vector3(st.slot.x, 1.0, st.slot.z);
+    const n = new THREE.Vector3(st.slot.x - st.x, 0, st.slot.z - st.z);
+    if (n.lengthSq() < 1e-4) n.set(p.x - face.x, 0, p.z - face.z);
+    n.normalize();
+    const look = face.clone().lerp(new THREE.Vector3(p.x, 1.0, p.z), 0.35);
+    const { tileAt, cell } = this.world, home = tileAt(st.x, st.z);
+    const clear = (a) => {
+      const pos = this.extCamPos(look, n, a, new THREE.Vector3());
+      for (let i = 1; i <= 10; i++) { // the low part of the sight line, plus where the camera itself stands
+        const k = i <= 6 ? 0.1 * i : 1;
+        const { c, r } = tileAt(look.x + (pos.x - look.x) * k, look.z + (pos.z - look.z) * k);
+        if ((c !== home.c || r !== home.r) && cell(c, r)?.solid) return false;
+        if (k === 1) break;
+      }
+      return true;
+    };
+    const side = Math.sign((p.x - face.x) * -n.z + (p.z - face.z) * n.x) || 1; // the side you're standing on
+    const a = [0.8 * side, -0.8 * side, 0.45 * side, -0.45 * side].find(clear) ?? 0;
+    this.extShot = { look, n, a };
+    this.extOrbit = 0;
+  }
+
+  extCamPos(look, n, a, out) {
+    const c = Math.cos(a), s = Math.sin(a);
+    return out.set(look.x + (n.x * c - n.z * s) * 2.6, 2.2, look.z + (n.x * s + n.z * c) * 2.6);
+  }
+
   updateCinematic(dt) {
     const c = this.cinematic;
     c.t += dt;
@@ -1430,9 +1497,20 @@ export class Game {
           l.material.color.setHex(st.fire ? (on ? 0xff2200 : 0x330000) : on ? 0x33ff66 : 0x114422);
         });
       }
-      if (st.fireFx) animateFire(st.fireFx, t);
+      if (st.fireFx) {
+        // the flames shrink and dim as the spray knocks them down
+        animateFire(st.fireFx, t, 1 - 0.7 * Math.min(1, st.extT / TUNING.extinguishTime));
+      }
       if (st.item) st.item.inner.userData.icon.position.y = 0.42 + Math.sin(t * 3 + st.c) * 0.03;
     }
+    this.extinguisher.visible = !!this.spraying || this.extLinger > 0;
+    if (this.spraying?.fireFx && this.state === 'playing') {
+      this.extinguisher.userData.nozzle.getWorldPosition(_v);
+      const st = this.spraying, at = this.fireCentre(st);
+      // aim at the station's front face (the fire's centre is half inside the rack/desk)
+      sprayJet(this.spray, dt, _v, _v2.set(st.slot.x, at.y, st.slot.z));
+    }
+    updateSpray(this.spray, dt);
     this.chores.update(dt, t, this.state === 'playing' && this.working && this.target?.chore ? this.target : null);
     // camera: gentle follow + shake
     const cam = this.camera;
@@ -1495,6 +1573,27 @@ export class Game {
       const c = tv.model.position;
       cam.position.lerp(_v.set(c.x, c.y, c.z + d), k);
       cam.quaternion.slerp(_q.setFromEuler(_e.set(0, 0, 0)), k); // straight at the wall (-z)
+      return;
+    }
+    // putting out a fire: pull back over the shoulder so you see yourself, the jet and
+    // the flames, drift slowly round while it burns down, then hold on the smoke clearing
+    this.extLinger = Math.max(0, this.extLinger - dt);
+    const extOn = this.state === 'playing' && (this.spraying || this.extLinger > 0);
+    if (this.spraying && this.extView === 0) this.startExtShot();
+    this.extView = clamp(this.extView + (extOn ? dt * 3.2 : -dt * 1.8), 0, 1);
+    if (this.extBody !== this.extView > 0.35) {
+      this.extBody = this.extView > 0.35;
+      this.showBody(this.extBody);
+      this.youTag.visible = false;
+    }
+    if (this.extView > 0 && this.extShot) {
+      // slow drift in toward square-on (always the open side), never round the back
+      this.extOrbit = Math.min(1, this.extOrbit + dt * 0.3);
+      const k = ease(this.extView), s = this.extShot;
+      this.extCamPos(s.look, s.n, s.a * (1 - 0.4 * this.extOrbit), _v);
+      cam.position.lerp(_v, k);
+      _m.lookAt(_v, s.look, cam.up);
+      cam.quaternion.slerp(_q.setFromRotationMatrix(_m), k);
       return;
     }
     if (this.shake > 0) {

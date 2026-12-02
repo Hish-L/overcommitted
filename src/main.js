@@ -111,7 +111,9 @@ function pollPad(dt) {
   if (Math.hypot(lx, ly) > PAD_DEAD) { pad.move = { x: lx, y: ly }; used = true; }
   if (Math.hypot(rx, ry) > PAD_DEAD) { game.look(rx * PAD_LOOK * dt, ry * PAD_LOOK * dt); used = true; }
   if (used && !device.pad) {
-    device.padA = /054c|dualsense|dualshock|playstation/i.test(gp.id) ? '✕' : 'Ⓐ';
+    const ps = /054c|dualsense|dualshock|playstation/i.test(gp.id);
+    device.padA = ps ? '✕' : 'Ⓐ';
+    device.padX = ps ? '□' : 'Ⓧ'; // the work button (X on Xbox, square on PlayStation)
     setPad(true);
   }
 }
@@ -230,7 +232,7 @@ function frame(now) {
   ui.renderLabels(game.labelsOn);
   if (game.state === 'menu') heroes.render(performance.now() / 1000);
   // held item on top of everything (its own scene, depth cleared)
-  if ((game.held || game.chores.can.visible) && game.state !== 'menu' && !game.cinematic) {
+  if ((game.held || game.chores.can.visible) && game.state !== 'menu' && !game.cinematic && game.extView < 0.3) {
     renderer.autoClear = false;
     renderer.clearDepth();
     renderer.render(game.view.scene, game.view.camera);

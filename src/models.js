@@ -1049,8 +1049,8 @@ export function makePhotoPoster(url, { width = 1.5, height = 1, frame = 0.055 } 
 // Two unframed halves of one photograph. Each half has its own geometry UVs
 // but shares a texture, so attaching them to a pair of sliding doors keeps the
 // image seamless while closed and makes it separate naturally as they open.
-export function makeSplitPhoto(url, { width = 0.92, height = width / 1.5 } = {}) {
-  const texture = new THREE.TextureLoader().load(url);
+export function makeSplitPhoto(url, { width = 0.92, height = width / 1.5, caption } = {}) {
+  const texture = caption ? captionedPhoto(url, caption) : new THREE.TextureLoader().load(url);
   texture.colorSpace = THREE.SRGBColorSpace;
   const material = new THREE.MeshStandardMaterial({ map: texture, roughness: 0.72, metalness: 0 });
   return [0, 1].map((half) => {
@@ -1061,6 +1061,33 @@ export function makeSplitPhoto(url, { width = 0.92, height = width / 1.5 } = {})
     panel.castShadow = true;
     return panel;
   });
+}
+
+// Photo with a movie-poster tagline over a dark fade along the bottom.
+function captionedPhoto(url, caption) {
+  const c = document.createElement('canvas');
+  const tex = new THREE.Texture(); // image set on load, so it's uploaded once at full size
+  const img = new Image();
+  img.onload = () => {
+    c.width = img.width; c.height = img.height;
+    const g = c.getContext('2d'), w = c.width, h = c.height;
+    g.drawImage(img, 0, 0);
+    const fade = g.createLinearGradient(0, h * 0.72, 0, h);
+    fade.addColorStop(0, 'rgba(0,0,0,0)');
+    fade.addColorStop(1, 'rgba(0,0,0,0.85)');
+    g.fillStyle = fade;
+    g.fillRect(0, h * 0.72, w, h * 0.28);
+    g.font = `italic 900 ${Math.round(w * 0.042)}px system-ui, sans-serif`;
+    g.textAlign = 'center';
+    g.fillStyle = '#fff';
+    g.shadowColor = 'rgba(0,0,0,0.9)';
+    g.shadowBlur = w * 0.01;
+    g.fillText(caption, w / 2, h * 0.93, w * 0.94);
+    tex.image = c;
+    tex.needsUpdate = true;
+  };
+  img.src = url;
+  return tex;
 }
 
 // ---------------------------------------------------------------------------

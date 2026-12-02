@@ -4,6 +4,9 @@ import { ITEMS, PROCESS, RECIPES, TUNING, PERFORMANCE_REVIEWS, GAME_OVER_REASONS
 import { device, keyHint, onDeviceChange } from './device.js';
 import { labels } from './models.js';
 
+// The key/button names inside a hint ("Hold SPACE", "hold E", Ⓐ) drawn as raised keycaps
+const keyCaps = (text) => text.replace(/\b(SPACE|Space)\b|(?<=\b[Hh]old )E\b|[ⒶⓍ✕□]|🛠️|✋/g, (k) => `<kbd class="cap">${k.toUpperCase()}</kbd>`);
+
 const $ = (sel) => document.querySelector(sel);
 const CONTROLS_FULL_FOR = 20; // seconds of play before the controls bar shrinks
 const fmt = (s) => {
@@ -29,7 +32,9 @@ export class UI {
     // tickets
     const heldContents = game.held?.type === 'folder' ? game.held.contents : [];
     const live = new Set();
-    for (const o of [...game.done, ...game.orders]) {
+    // left to right: open tickets newest first, then delivered ones (most recent first)
+    const row = [...game.orders].reverse().concat([...game.done].reverse());
+    for (const [i, o] of row.entries()) {
       live.add(o.id);
       let el = this.orderEls.get(o.id);
       if (!el) {
@@ -41,11 +46,13 @@ export class UI {
           ${o.story ? `<div class="t-story">${o.story}</div>` : ''}
           <div class="t-needs">${o.recipe.needs.map((n) => `<span class="chip" data-n="${n}" title="${ITEMS[n].name}">${ITEMS[n].emoji}</span>`).join('')}</div>
           <div class="t-bar"><div></div></div>`;
+        el.style.order = i; // before popTicket measures where it will dock
         $('#orders').appendChild(el);
         this.orderEls.set(o.id, el);
         if (o.story) this.popTicket(el);
         else requestAnimationFrame(() => el.classList.remove('enter'));
       }
+      el.style.order = i;
       const p = Math.max(0, o.timeLeft / o.timeTotal);
       const bar = el.querySelector('.t-bar div');
       bar.style.width = `${p * 100}%`;
@@ -74,7 +81,7 @@ export class UI {
     $('#score').textContent = `$${game.score}M`;
     const bl = game.orders.length;
     const counting = game.townhall && !game.overload; // town hall: achievements so far, until the finale
-    const left = Math.max(0, Math.ceil(TUNING.townhallTimeLimit - game.time));
+    const left = Math.max(0, Math.ceil(TUNING.townhallTimeLimit - game.clock));
     const time = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
     $('#townhall-time').textContent = time;
     $('#townhall-timer').setAttribute('aria-label', `${time} remaining`);
@@ -92,6 +99,7 @@ export class UI {
     document.body.classList.toggle('townhall', game.mode === 'townhall');
     document.body.classList.toggle('cinematic', !!game.cinematic);
     document.body.classList.toggle('tv-view', game.tvView > 0.5); // watching the eAcademy TV up close
+    document.body.classList.toggle('ext-view', game.extView > 0.5); // pulled back to watch a fire being put out
     // full controls for the first stretch, then just the essentials
     $('#controls').classList.toggle('mini', game.time > CONTROLS_FULL_FOR);
 
@@ -105,10 +113,10 @@ export class UI {
     const el = $('#held');
     el.classList.toggle('fire', info?.emoji === '🔥');
     if (!info) {
-      el.innerHTML = `<span class="h-empty">Hands free — grab something from a person or desk${device.touch ? '' : ` (${keyHint('grab')})`}</span>`;
+      el.innerHTML = `<span class="h-empty">Hands free — grab something from a person or desk${device.touch ? '' : ` ${keyCaps(keyHint('grab'))}`}</span>`;
       return;
     }
-    el.innerHTML = `<span class="h-emoji">${info.emoji}</span><div><div class="h-name">${info.name}</div><div class="h-hint">${info.hint}</div></div>`;
+    el.innerHTML = `<span class="h-emoji">${info.emoji}</span><div><div class="h-name">${info.name}</div><div class="h-hint">${keyCaps(info.hint)}</div></div>`;
   }
 
   setStatus(text) {
@@ -178,12 +186,36 @@ export class UI {
   banner(title, text, kind = 'bad', ms = 3800) {
     const el = $('#banner');
     el.className = `show ${kind}`;
-    el.innerHTML = `<div class="b-title">${title}</div><div class="b-text">${text}</div>`;
+    el.innerHTML = `<div class="b-title">${title}</div><div class="b-text">${keyCaps(text)}</div>`;
     clearTimeout(this.bannerT);
     this.bannerT = setTimeout(() => (el.className = ''), ms);
   }
 
   // html: our own strings only; a <span> is the red half of the logo's two tones
+  // town hall: the timer pops up big in the middle of the screen, holds, then flies
+  // up into its top-right corner (FLIP: start from the centre, animate back to its spot)
+  introTimer(holdMs = 1400) {
+    const el = $('#townhall-timer');
+    $('#title-card').classList.remove('show'); // "SCA" is gone by now, unless the intro was skipped
+    clearTimeout(this.timerT1); clearTimeout(this.timerT2);
+    el.style.transition = 'none';
+    el.style.transform = '';
+    const r = el.getBoundingClientRect();
+    const to = `translate(${innerWidth / 2 - r.left - r.width / 2}px, ${innerHeight * 0.42 - r.top - r.height / 2}px)`;
+    el.style.transform = `${to} scale(1.2) rotate(-2deg)`;
+    el.style.opacity = 0;
+    el.style.zIndex = 60;
+    void el.offsetWidth;
+    el.style.transition = 'transform .45s cubic-bezier(.2,1.6,.4,1), opacity .25s';
+    el.style.transform = `${to} scale(1.9) rotate(-2deg)`;
+    el.style.opacity = 1;
+    this.timerT1 = setTimeout(() => {
+      el.style.transition = 'transform .8s cubic-bezier(.55,-0.25,.3,1.15)';
+      el.style.transform = '';
+    }, holdMs);
+    this.timerT2 = setTimeout(() => { el.style.transition = el.style.zIndex = el.style.opacity = ''; }, holdMs + 850);
+  }
+
   titleCard(html, ms = 2000, big = false) {
     const el = $('#title-card');
     el.innerHTML = html;

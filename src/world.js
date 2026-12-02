@@ -304,7 +304,7 @@ export function buildWorld(scene, { shadowSize = 2048 } = {}) {
     });
     // The fighter-jet photo is wallpapered across the inside of both doors.
     // Each panel is a UV-mapped image half and moves with its own door.
-    const doorPhoto = M.makeSplitPhoto(FIGHTER_JET_POSTER, { width: 0.92, height: 0.92 / 1.5 });
+    const doorPhoto = M.makeSplitPhoto(FIGHTER_JET_POSTER, { width: 0.92, height: 0.92 / 1.5, caption: '“Remember, no points for second place.”' });
     doors.forEach((door, i) => {
       doorPhoto[i].position.set(0, 0.25, 0.016);
       door.add(doorPhoto[i]);
@@ -603,12 +603,123 @@ export function makeFire() {
   return g;
 }
 
-export function animateFire(fx, t) {
+// k: 1 = full blaze, smaller as it's being put out (each flame shrinks in place)
+export function animateFire(fx, t, k = 1) {
   for (const f of fx.userData.flames) {
     const p = f.userData.phase;
-    f.scale.y = 0.7 + Math.sin(t * 12 + p) * 0.3;
-    f.position.y = 1.1 + Math.sin(t * 8 + p) * 0.08;
+    f.scale.set(k, k * (0.7 + Math.sin(t * 12 + p) * 0.3), k);
+    f.position.y = 1.1 + Math.sin(t * 8 + p) * 0.08 * k;
     f.rotation.y = t * 2 + p;
   }
-  fx.userData.light.intensity = 2.5 + Math.sin(t * 20) * 0.8;
+  fx.userData.light.intensity = (2.5 + Math.sin(t * 20) * 0.8) * k;
+}
+
+// --- fire extinguisher: a red canister for the player's hands, and one pool of
+// soft billboards shared by the spray jet, the steam off the flames and the smoke
+// cloud left behind when the fire goes out
+export function makeExtinguisher() {
+  const g = new THREE.Group();
+  const red = new THREE.MeshStandardMaterial({ color: 0xd8261c, roughness: 0.35, metalness: 0.2 });
+  const black = new THREE.MeshStandardMaterial({ color: 0x1a1a1a, roughness: 0.6 });
+  const can = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.34, 14), red);
+  can.castShadow = true;
+  const cap = new THREE.Mesh(new THREE.SphereGeometry(0.075, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), red);
+  cap.position.y = 0.17;
+  const valve = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.06, 0.12), black);
+  valve.position.set(0, 0.25, 0.03);
+  const horn = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.16, 10, 1, true), black);
+  horn.rotation.x = -Math.PI / 2; // wide end forward
+  horn.position.set(0, 0.25, 0.16);
+  const nozzle = new THREE.Object3D();
+  nozzle.position.set(0, 0.25, 0.25);
+  g.add(can, cap, valve, horn, nozzle);
+  g.userData.nozzle = nozzle;
+  return g;
+}
+
+let puffTex = null;
+function puffTexture() {
+  if (puffTex) return puffTex;
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const x = c.getContext('2d'), grd = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+  grd.addColorStop(0, 'rgba(255,255,255,1)');
+  grd.addColorStop(0.45, 'rgba(255,255,255,0.55)');
+  grd.addColorStop(1, 'rgba(255,255,255,0)');
+  x.fillStyle = grd;
+  x.fillRect(0, 0, 64, 64);
+  return (puffTex = new THREE.CanvasTexture(c));
+}
+
+export function makeSpray(scene, n = 360) {
+  const pool = [];
+  for (let i = 0; i < n; i++) {
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: puffTexture(), transparent: true, depthWrite: false, opacity: 0 }));
+    s.visible = false;
+    s.renderOrder = 6;
+    s.userData = { vel: new THREE.Vector3(), age: 0, life: 1, size0: 0, size1: 0, op: 0, rise: 0, drag: 0 };
+    scene.add(s);
+    pool.push(s);
+  }
+  return { pool, next: 0, acc: 0 };
+}
+
+const rnd = (a, b) => a + Math.random() * (b - a);
+function emit(fx, pos, vx, vy, vz, o) {
+  const s = fx.pool[fx.next];
+  fx.next = (fx.next + 1) % fx.pool.length;
+  s.position.copy(pos);
+  s.userData.vel.set(vx, vy, vz);
+  Object.assign(s.userData, o, { age: 0 });
+  s.material.color.setHex(o.color);
+  s.material.rotation = Math.random() * Math.PI * 2;
+  s.visible = true;
+}
+
+const _dir = new THREE.Vector3(), _side = new THREE.Vector3(), _up = new THREE.Vector3(), _at = new THREE.Vector3();
+// A cone of powder from the nozzle that decelerates into the flames and billows,
+// plus steam rolling up off the fire. rate = jet puffs per second.
+export function sprayJet(fx, dt, from, to, rate = 170) {
+  _dir.subVectors(to, from);
+  const dist = _dir.length();
+  _dir.normalize();
+  _side.set(-_dir.z, 0, _dir.x).normalize();
+  _up.crossVectors(_side, _dir);
+  const drag = 2.6, v0 = (dist * drag) / 0.8; // with drag, ~reaches the fire in its 0.6s+ life
+  fx.acc += dt * rate;
+  for (; fx.acc >= 1; fx.acc--) {
+    const sx = rnd(-0.13, 0.13) * v0, sy = rnd(-0.1, 0.1) * v0;
+    emit(fx, from,
+      _dir.x * v0 + _side.x * sx + _up.x * sy, _dir.y * v0 + _up.y * sy, _dir.z * v0 + _side.z * sx + _up.z * sy,
+      { life: rnd(0.6, 0.95), size0: 0.1, size1: rnd(0.5, 0.8), op: 0.95, rise: 0.5, drag, color: Math.random() < 0.5 ? 0xffffff : 0xcfe2f7 });
+    if (Math.random() < 0.25) {
+      emit(fx, _at.copy(to).addScaledVector(_side, rnd(-0.3, 0.3)), rnd(-0.3, 0.3), rnd(0.6, 1.2), rnd(-0.3, 0.3),
+        { life: rnd(1, 1.5), size0: 0.25, size1: rnd(0.8, 1.2), op: 0.45, rise: 0.4, drag: 1.2, color: 0xc9ced6 });
+    }
+  }
+}
+
+// the fire's gone: a big cloud of smoke and powder that rolls out and drifts up
+export function smokeBurst(fx, at) {
+  for (let i = 0; i < 70; i++) {
+    const a = Math.random() * Math.PI * 2, sp = rnd(0.6, 2.4);
+    emit(fx, at, Math.cos(a) * sp, rnd(0.2, 1.8), Math.sin(a) * sp,
+      { life: rnd(1.8, 2.8), size0: rnd(0.35, 0.6), size1: rnd(1.4, 2.1), op: rnd(0.6, 0.85), rise: 0.35, drag: 1.6, color: i % 3 ? 0xeef1f5 : 0x7d838c });
+  }
+}
+
+export function updateSpray(fx, dt) {
+  for (const s of fx.pool) {
+    if (!s.visible) continue;
+    const u = s.userData;
+    u.age += dt;
+    if (u.age >= u.life) { s.visible = false; continue; }
+    u.vel.multiplyScalar(Math.exp(-u.drag * dt));
+    u.vel.y += u.rise * dt;
+    s.position.addScaledVector(u.vel, dt);
+    const k = u.age / u.life;
+    s.scale.setScalar(u.size0 + (u.size1 - u.size0) * (1 - (1 - k) * (1 - k)));
+    s.material.opacity = u.op * Math.min(1, u.age * 12) * (1 - k) ** 1.5;
+    s.material.rotation += dt * 0.6;
+  }
 }

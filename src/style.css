@@ -24,26 +24,42 @@ kbd {
   display: flex; gap: 8px; align-items: flex-start; flex-wrap: nowrap;
 }
 .ticket {
-  flex: 0 1 170px; min-width: 110px; background: #fffdf4; color: #222; border-radius: 10px; text-align: center;
-  padding: 7px 9px 8px; box-shadow: 0 4px 0 #c7bfa5, 0 6px 14px rgba(0,0,0,.35);
-  transition: transform .35s cubic-bezier(.2,1.6,.4,1), opacity .3s; border-top: 6px solid #3a7bd5;
+  /* chunky like the town hall timer: navy face, cream rim and a stacked drop edge
+     underneath in the ticket's colour (blue; orange/red/green by state) */
+  --edge: 0 4px 0 #3a7bd5, 0 7px 0 #1b3f75, 0 10px 16px rgba(0,0,0,.4);
+  flex: 0 1 170px; min-width: 110px; color: #fff9df; text-align: center; padding: 6px 9px 8px;
+  background: linear-gradient(180deg, #344152 0%, #182230 100%);
+  border: 3px solid #fff0bd; border-radius: 14px;
+  box-shadow: var(--edge); font-variant-numeric: tabular-nums;
+  transition: transform .35s cubic-bezier(.2,1.6,.4,1), opacity .3s, background .2s, border-color .2s;
 }
+.ticket:nth-child(odd) { rotate: -1deg; }
+.ticket:nth-child(even) { rotate: .8deg; }
 .ticket.enter { transform: translateY(-140px) rotate(-6deg); opacity: 0; }
-.ticket.urgent { border-top-color: #ff8800; }
+.ticket.urgent { --edge: 0 4px 0 #ff8800, 0 7px 0 #8a3510, 0 0 18px rgba(255,140,30,.5); }
 .ticket.panic { animation: wobble .3s infinite; }
-.ticket.overdue { background: #ffd9d6; border-top-color: #d32f2f; animation: pulse 1s infinite; }
-.t-head { display: flex; justify-content: space-between; font-size: 11px; font-weight: 700; color: #666; }
-.ticket.overdue .t-time { color: #d32f2f; }
-.t-name { font-weight: 800; font-size: 13px; line-height: 1.15; margin: 3px 0 5px; min-height: 30px; }
+.ticket.overdue {
+  background: linear-gradient(180deg, #a72828 0%, #541313 100%); border-color: #fff;
+  animation: pulse 1s infinite; --edge: 0 4px 0 #ff3d2e, 0 7px 0 #79150f, 0 10px 16px rgba(0,0,0,.4);
+}
+.t-head {
+  display: flex; justify-content: space-between; align-items: baseline;
+  font-size: 11px; font-weight: 1000; letter-spacing: .14em; text-transform: uppercase; color: #f7c74c;
+}
+.ticket.overdue .t-time { color: #fff0bd; }
+.t-name {
+  font-weight: 900; font-size: 13px; line-height: 1.15; margin: 3px 0 6px; min-height: 30px;
+  text-shadow: 0 2px 0 #0a1018;
+}
 .t-needs { display: flex; gap: 4px; flex-wrap: wrap; justify-content: center; }
 .chip {
-  font-size: 19px; background: #ece6d2; border-radius: 7px; padding: 1px 4px; line-height: 1.3;
-  border: 2px solid transparent;
+  font-size: 19px; background: #fff0bd; border-radius: 8px; padding: 1px 4px; line-height: 1.3;
+  border: 2px solid transparent; box-shadow: 0 3px 0 #b75b20;
 }
-.chip.have { background: #c9f5d6; border-color: #2bb673; }
-.t-bar { height: 6px; background: #ddd; border-radius: 4px; margin-top: 6px; overflow: hidden; }
-.t-bar div { height: 100%; width: 100%; }
-@keyframes pulse { 50% { box-shadow: 0 4px 0 #c7bfa5, 0 0 18px #ff3b3b; } }
+.chip.have { background: #a8f5bf; border-color: #2bb673; box-shadow: 0 3px 0 #1a7a4b; }
+.t-bar { height: 9px; background: rgba(0,0,0,.45); border: 2px solid rgba(255,240,189,.7); border-radius: 6px; margin-top: 8px; overflow: hidden; }
+.t-bar div { height: 100%; width: 100%; box-shadow: inset 0 2px 0 rgba(255,255,255,.45); }
+@keyframes pulse { 50% { box-shadow: var(--edge), 0 0 30px #ff3b3b; } }
 @keyframes wobble { 0%,100% { transform: rotate(-1.5deg); } 50% { transform: rotate(1.5deg); } }
 
 #stats {
@@ -83,9 +99,27 @@ kbd {
   padding: 8px 14px;
 }
 .h-emoji { font-size: 34px; }
-.h-name { font-weight: 800; }
-.h-hint { font-size: 13px; color: rgba(255,255,255,.8); }
-.h-empty { font-size: 13px; color: rgba(255,255,255,.65); }
+.h-name { font-weight: 900; }
+.h-hint { font-size: 13px; font-weight: 700; color: rgba(255,255,255,.8); }
+.h-empty { font-size: 13px; font-weight: 700; color: rgba(255,255,255,.65); }
+/* chunky like the timer and tickets, in its own dark-glass colours (after the glass-panel rule, so it wins) */
+#held {
+  border: 3px solid rgba(255,255,255,.22); border-radius: 16px; text-shadow: 0 2px 0 rgba(0,0,0,.6);
+  box-shadow: 0 5px 0 rgba(0,0,0,.45), 0 9px 0 rgba(0,0,0,.3), 0 13px 20px rgba(0,0,0,.3);
+}
+/* a key or button to press: a cream keycap standing up off the panel, pressing itself every so often */
+kbd.cap {
+  display: inline-block; min-width: 1.7em; margin: 0 .15em; padding: .08em .5em .02em; vertical-align: .08em;
+  font: inherit; font-size: .85em; font-weight: 1000; letter-spacing: .06em; line-height: 1.25; text-align: center;
+  color: #3a2208; text-shadow: 0 1px 0 rgba(255,255,255,.6);
+  background: linear-gradient(180deg, #fffdf2 0%, #f7e2a4 100%); border: 2px solid #fff; border-radius: .35em;
+  box-shadow: 0 .2em 0 #c7bfa5, 0 .32em 0 #8f8670, 0 .4em .5em rgba(0,0,0,.45);
+  animation: cap-press 1.6s ease-in-out infinite;
+}
+@keyframes cap-press {
+  0%, 70%, 100% { transform: translateY(-.12em); }
+  80%, 90% { transform: translateY(.12em); box-shadow: 0 .06em 0 #c7bfa5, 0 .12em 0 #8f8670, 0 .16em .25em rgba(0,0,0,.45); }
+}
 #status {
   display: none; position: absolute; bottom: 110px; left: 10px; background: #7a4a00; padding: 6px 12px;
   border-radius: 8px; font-weight: 700; animation: blink 1s infinite;
@@ -104,21 +138,23 @@ kbd {
 #banner {
   position: fixed; top: 34%; left: 50%; transform: translate(-50%, -50%) scale(.6); opacity: 0; pointer-events: none;
   text-align: center; padding: 16px 30px; border-radius: 14px; background: rgba(140,20,20,.92);
-  border: 3px solid #ff6b6b; transition: all .25s cubic-bezier(.2,1.6,.4,1); max-width: 620px;
+  border: 4px solid #ff6b6b; transition: all .25s cubic-bezier(.2,1.6,.4,1); max-width: 620px;
+  border-radius: 18px; text-shadow: 0 2px 0 rgba(0,0,0,.45);
+  box-shadow: 0 6px 0 #b83a3a, 0 11px 0 #5e1212, 0 16px 24px rgba(0,0,0,.45);
 }
 #banner.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
-#banner.warn { background: rgba(130,80,0,.93); border-color: #ffc23d; }
-.b-title { font-size: 30px; font-weight: 900; letter-spacing: 1px; }
-.b-text { font-size: 15px; margin-top: 4px; }
+#banner.warn { background: rgba(130,80,0,.93); border-color: #ffc23d; box-shadow: 0 6px 0 #c48a14, 0 11px 0 #5e3a00, 0 16px 24px rgba(0,0,0,.45); }
+.b-title { font-size: 30px; font-weight: 1000; letter-spacing: 1px; }
+.b-text { font-size: 15px; font-weight: 700; margin-top: 4px; }
 
 /* town hall distraction reveal: keep the task banner readable while the camera
    leaves first person, and make the loss of control feel deliberately cinematic */
-body.cinematic::before, body.cinematic::after {
+body.cinematic::before, body.cinematic::after, body.ext-view::before, body.ext-view::after {
   content: ''; position: fixed; z-index: 80; left: 0; width: 100%; height: 7vh;
   background: #07080b; pointer-events: none; animation: cinema-bar .35s ease both;
 }
-body.cinematic::before { top: 0; transform-origin: top; }
-body.cinematic::after { bottom: 0; transform-origin: bottom; }
+body.cinematic::before, body.ext-view::before { top: 0; transform-origin: top; }
+body.cinematic::after, body.ext-view::after { bottom: 0; transform-origin: bottom; }
 body.cinematic #controls, body.cinematic #held, body.cinematic #touch,
 body.cinematic #thumbs, body.cinematic #peek { opacity: 0; pointer-events: none; }
 @keyframes cinema-bar { from { transform: scaleY(0); } to { transform: scaleY(1); } }
@@ -133,6 +169,12 @@ body.cinematic #thumbs, body.cinematic #peek { opacity: 0; pointer-events: none;
 }
 #title-card.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
 #title-card span { color: #ff5b5b; text-shadow: 0 .074em 0 #8f1f1f, 0 .12em .3em rgba(0,0,0,.7); }
+/* LEVEL odometer: a 1.2em window over a column of digits (6..1) that game.js rolls down */
+#title-card .odo {
+  display: inline-block; height: 1.2em; overflow: hidden; vertical-align: -0.21em;
+  mask-image: linear-gradient(transparent, #000 25%, #000 75%, transparent);
+}
+#title-card .odo > span { display: block; line-height: 1.2em; text-shadow: 0 .074em 0 #8f1f1f; } /* hard 3D edge only: the soft blur gets clipped by the window */
 
 #world-ui { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
 .bubble, .float, .label { position: absolute; left: 0; top: 0; white-space: nowrap; }
@@ -303,7 +345,7 @@ body.touch #status { left: 50%; transform: translateX(-50%); bottom: auto; top: 
 /* phones in landscape: everything a size down */
 @media (max-height: 540px) {
   body.touch #orders { right: calc(230px + var(--sar)); gap: 6px; }
-  body.touch .ticket { flex-basis: 128px; min-width: 92px; padding: 5px 7px 6px; border-top-width: 4px; }
+  body.touch .ticket { flex-basis: 128px; min-width: 92px; padding: 5px 7px 6px; }
   body.touch .t-head { font-size: 10px; }
   body.touch .t-name { font-size: 11px; min-height: 0; margin: 2px 0 4px; }
   body.touch .chip { font-size: 15px; padding: 0 3px; }
@@ -359,7 +401,7 @@ body.touch #status { left: 50%; transform: translateX(-50%); bottom: auto; top: 
 }
 
 /* town hall demo */
-#banner.good { background: rgba(10,95,45,.93); border-color: #5af168; }
+#banner.good { background: rgba(10,95,45,.93); border-color: #5af168; box-shadow: 0 6px 0 #2bb673, 0 11px 0 #0b4a24, 0 16px 24px rgba(0,0,0,.45); }
 /* A chunky kitchen-game countdown plaque replaces the glass stats card in town hall mode. */
 body.townhall #stats {
   width: auto; padding: 0; background: none; border: 0; border-radius: 0; box-shadow: none;
@@ -425,11 +467,15 @@ body.townhall .key-work, body.townhall .key-grab, body.townhall #controls .adv, 
 /* town hall demo: fewer words, bigger type */
 body.townhall #held {
   left: 50%; transform: translateX(-50%); bottom: 64px; max-width: 86vw; padding: 12px 28px; gap: 16px;
-  background: rgba(0,0,0,.7); border: 2px solid #44ff88;
+  background: rgba(0,0,0,.7); border: 4px solid #44ff88;
+  box-shadow: 0 5px 0 #1f9e55, 0 9px 0 #0d5a2e, 0 13px 20px rgba(0,0,0,.4);
 }
-body.townhall #held.fire { border-color: #ff3322; background: rgba(110,10,0,.8); }
+body.townhall #held.fire {
+  border-color: #ff3322; background: rgba(110,10,0,.8);
+  box-shadow: 0 5px 0 #b3170c, 0 9px 0 #5c0a04, 0 13px 20px rgba(0,0,0,.4);
+}
 body.townhall .h-emoji { font-size: clamp(28px, 3.6vw, 46px); }
-body.townhall .h-hint { font-size: clamp(18px, 2.6vw, 32px); font-weight: 800; color: #fff; white-space: nowrap; }
+body.townhall .h-hint { font-size: clamp(18px, 2.6vw, 32px); font-weight: 900; color: #fff; white-space: nowrap; }
 body.townhall #toasts { bottom: 150px; }
 body.townhall .toast { font-size: clamp(13px, 1.5vw, 18px); }
 body.townhall .float { font-size: clamp(16px, 2vw, 24px); }
@@ -441,16 +487,34 @@ body.townhall .ticket.achievement .t-name { font-size: clamp(18px, 2.6vw, 32px);
 body.townhall .ticket.achievement .t-head { font-size: clamp(12px, 1.5vw, 19px); }
 /* story tickets have no timer; once delivered they stay in the row, green with a tick */
 .ticket.untimed .t-time, .ticket.untimed .t-bar, .t-tick { display: none; }
-.ticket.done { background: #d5f5dd; border-top-color: #2bb673; }
-.ticket.done .t-tick { display: inline; margin: 0 auto; color: #1a7a4b; font-weight: 900; }
+.ticket.done {
+  background: linear-gradient(180deg, #2f8a55 0%, #164a2d 100%); border-color: #c9ffd9;
+  --edge: 0 4px 0 #2bb673, 0 7px 0 #0f4a2a, 0 10px 16px rgba(0,0,0,.4);
+}
+.ticket.done .t-tick { display: inline; margin: 0 auto; color: #c9ffd9; }
 /* story pop-up: the ticket itself, shown big mid-screen (ui.popTicket) before it flies to the row,
    where it keeps its story line */
-.t-story { font-style: italic; color: #555; font-size: clamp(13px, 1.7vw, 21px); line-height: 1.25; margin-top: 4px; }
+.t-story { font-style: italic; color: #c9d3e0; font-size: clamp(13px, 1.7vw, 21px); line-height: 1.25; margin-top: 4px; }
 .ticket.pop { position: relative; z-index: 50; transition: transform .7s cubic-bezier(.3,1.2,.4,1), opacity .3s, box-shadow .7s;
-  box-shadow: 0 4px 0 #c7bfa5, 0 6px 14px rgba(0,0,0,.35), 0 0 0 200vmax rgba(8,10,18,.5); /* dims everything else */ }
-.ticket.pop.dock { box-shadow: 0 4px 0 #c7bfa5, 0 6px 14px rgba(0,0,0,.35), 0 0 0 200vmax rgba(8,10,18,0); }
-#work-bar { position: fixed; left: 50%; top: 58%; transform: translateX(-50%); width: 220px; height: 16px; background: rgba(0,0,0,.6); border: 2px solid #fff; border-radius: 9px; overflow: hidden; pointer-events: none; }
-#work-bar div { height: 100%; width: 0; }
+  rotate: none; box-shadow: var(--edge), 0 0 0 200vmax rgba(8,10,18,.5); /* dims everything else */ }
+.ticket.pop.dock { box-shadow: var(--edge), 0 0 0 200vmax rgba(8,10,18,0); }
+#work-bar {
+  position: fixed; left: 50%; top: 58%; transform: translateX(-50%) rotate(-1deg); width: 260px; height: 30px; padding: 4px;
+  background: rgba(0,0,0,.6); border: 4px solid #fff; border-radius: 16px;
+  box-shadow: 0 5px 0 #b8bfcc, 0 9px 0 #5a6173, 0 13px 20px rgba(0,0,0,.45); pointer-events: none;
+}
+#work-bar div {
+  position: relative; height: 100%; width: 0; min-width: 14px; border-radius: 9px; overflow: hidden;
+  box-shadow: inset 0 3px 0 rgba(255,255,255,.5), inset 0 -3px 0 rgba(0,0,0,.25); transition: width .08s linear;
+}
+#work-bar div::after { /* candy stripes rolling along the fill */
+  content: ''; position: absolute; top: 0; bottom: 0; left: -17px; right: 0;
+  background: repeating-linear-gradient(-45deg, rgba(255,255,255,.25) 0 6px, transparent 6px 12px);
+  animation: bar-roll .5s linear infinite;
+}
+@keyframes bar-roll { to { transform: translateX(16.97px); } }
+/* fire camera: the bar drops to just above the letterbox so it doesn't cover the spray */
+body.ext-view #work-bar { top: auto; bottom: calc(7vh + 28px); }
 body.pad #controls .full { display: none !important; } /* keyboard hints make no sense on a controller */
 /* the big "SCA" reveal after the lift */
 body #title-card.big {
@@ -483,13 +547,13 @@ body.townhall #tb-work, body.townhall #tb-dash { display: none; }
   transition: transform .45s cubic-bezier(.2,1.3,.4,1), opacity .3s, visibility 0s .45s;
 }
 #thumbs.show { transform: none; opacity: 1; visibility: visible; transition: transform .45s cubic-bezier(.2,1.3,.4,1), opacity .2s; }
-#thumbs img { height: min(34vh, 300px); display: block; }
+#thumbs img { height: min(40vh, 400px); display: block; } /* big: he's the payoff for each delivery */
 #thumbs .say {
-  position: absolute; right: 78%; bottom: 72%; width: max-content; max-width: min(380px, 55vw); padding: 14px 20px; border-radius: 16px; background: #fff; color: #222;
-  font: 700 clamp(20px, 2.4vw, 30px)/1.25 system-ui, sans-serif; box-shadow: 0 4px 14px rgba(0,0,0,.35);
+  position: absolute; right: 72%; bottom: 66%; width: max-content; max-width: min(480px, 45vw); padding: 16px 24px; /* beside his head (never over it), pointing at him */ border-radius: 16px; background: #fff; color: #222;
+  font: 700 clamp(22px, 2.8vw, 36px)/1.25 system-ui, sans-serif; box-shadow: 0 4px 14px rgba(0,0,0,.35);
 }
 #thumbs .say::after {
-  content: ''; position: absolute; right: 18px; bottom: -8px; border: 8px solid transparent; border-top-color: #fff; border-bottom: 0;
+  content: ''; position: absolute; right: -10px; bottom: 18px; border: 10px solid transparent; border-left-color: #fff; border-right: 0;
 }
 
 /* Ross peeking in from a screen edge (ui.js picks the edge; the square image turns so his head points in) */
@@ -505,13 +569,14 @@ body.townhall #tb-work, body.townhall #tb-dash { display: none; }
 
 /* watching the eAcademy TV: the TV has its own progress bar, keep the screen clear */
 body.tv-view #work-bar, body.tv-view #held, body.tv-view #crosshair { display: none !important; }
+body.ext-view #held, body.ext-view #crosshair { display: none !important; }
 
 /* town hall finale: gold card, shimmering title, achievements dealt in one by one with team tags */
 #gameover.townhall .card {
   background: radial-gradient(120% 90% at 50% 0%, #34406a 0%, #20283a 55%, #161b29 100%);
-  border: 2px solid #e9b949; animation: th-glow 2.4s ease-in-out infinite, th-card-in .6s cubic-bezier(.2,1.3,.4,1);
+  border: 4px solid #e9b949; animation: th-glow 2.4s ease-in-out infinite, th-card-in .6s cubic-bezier(.2,1.3,.4,1);
 }
-@keyframes th-glow { 0%, 100% { box-shadow: 0 20px 60px rgba(0,0,0,.5), 0 0 24px rgba(233,185,73,.25); } 50% { box-shadow: 0 20px 60px rgba(0,0,0,.5), 0 0 60px rgba(233,185,73,.55); } }
+@keyframes th-glow { 0%, 100% { box-shadow: 0 7px 0 #a87a1f, 0 12px 0 #5a3d0a, 0 22px 50px rgba(0,0,0,.5), 0 0 24px rgba(233,185,73,.25); } 50% { box-shadow: 0 7px 0 #a87a1f, 0 12px 0 #5a3d0a, 0 22px 50px rgba(0,0,0,.5), 0 0 60px rgba(233,185,73,.55); } }
 @keyframes th-card-in { from { transform: scale(.85); opacity: 0; } }
 #gameover.townhall .go-title .cup { display: inline-block; animation: th-cup 1.6s ease-in-out infinite; }
 @keyframes th-cup { 0%, 100% { transform: rotate(-8deg) translateY(0); } 50% { transform: rotate(8deg) translateY(-6%); } }
@@ -541,3 +606,56 @@ body.tv-view #work-bar, body.tv-view #held, body.tv-view #crosshair { display: n
 #gameover.townhall #go-stats { font-size: var(--s); font-weight: 600; line-height: 1.25; margin: 1em 0; }
 #gameover.townhall #go-best { font-size: calc(var(--s) * 1.15); font-weight: 800; letter-spacing: .01em; line-height: 1.3; margin: .2em 0 .7em; }
 #gameover.townhall #go-banner { font-size: calc(var(--s) * 1.35); font-weight: 900; letter-spacing: .1em; line-height: 1.2; }
+
+/* ---------------------------------------------------------------------------
+   One card style everywhere (after the town hall timer and tickets): a thick rim
+   and a stacked hard drop edge, both shades of the panel's own colour, plus heavy
+   type. Kept last so it wins over the base rules above.
+   ------------------------------------------------------------------------- */
+/* menu, pause, field guide, game over */
+.card {
+  border: 4px solid #46557a; border-radius: 20px;
+  box-shadow: 0 7px 0 #141a27, 0 12px 0 #0a0e17, 0 22px 50px rgba(0,0,0,.5);
+}
+.card h2 { font-weight: 900; text-shadow: 0 3px 0 rgba(0,0,0,.45); }
+.tagline { font-weight: 800; text-shadow: 0 2px 0 rgba(0,0,0,.4); }
+.go-title { text-shadow: 0 .08em 0 #8f1f1f; }
+#gameover.townhall .go-title .shine { text-shadow: none; } /* gradient-clipped text: a shadow would paint over it */
+#go-review-title { text-shadow: 0 3px 0 #a86f00; }
+.review { border: 3px solid #3c4863; border-radius: 14px; box-shadow: 0 4px 0 #161c29; }
+.review label { font-weight: 900; }
+.warn { border: 3px solid #8a5a20; border-radius: 12px; box-shadow: 0 4px 0 #24190e; font-weight: 600; }
+/* buttons: same rim + stacked edge; pressing sinks them onto it */
+button {
+  font-weight: 900; border: 3px solid #56658a; border-radius: 12px;
+  box-shadow: 0 4px 0 #262e40, 0 7px 0 #141a27; text-shadow: 0 2px 0 rgba(0,0,0,.35);
+}
+button.primary { border-color: #5ad69a; box-shadow: 0 4px 0 #1a7a4b, 0 7px 0 #0d4a2c; }
+button:active { transform: translateY(5px); box-shadow: 0 2px 0 #141a27; }
+button.primary:active { box-shadow: 0 2px 0 #0d4a2c; }
+/* HUD glass panels: stats card, toasts, the Reply-All status pill */
+#stats {
+  border: 3px solid rgba(255,255,255,.22); border-radius: 16px;
+  box-shadow: 0 5px 0 rgba(0,0,0,.45), 0 9px 0 rgba(0,0,0,.3), 0 13px 20px rgba(0,0,0,.3);
+}
+.stat label, .conf label { font-weight: 700; }
+.stat b { font-weight: 900; }
+.conf-bar { border: 2px solid rgba(255,255,255,.3); }
+.toast {
+  border: 3px solid rgba(255,255,255,.18); border-left: 6px solid #7fa8ff; border-radius: 12px; font-weight: 700;
+  box-shadow: 0 3px 0 rgba(0,0,0,.45), 0 6px 0 rgba(0,0,0,.25), 0 9px 14px rgba(0,0,0,.25);
+}
+.toast.good { border-left-color: #5af168; }
+.toast.bad { border-left-color: #ff6e6e; }
+#status { border: 3px solid #ffc23d; border-radius: 12px; font-weight: 900; box-shadow: 0 4px 0 #4a2d00, 0 7px 0 #2a1900; }
+/* speech: office NPCs and the thumbs-up guy (white, with a grey stacked edge) */
+.bubble {
+  font-weight: 800; border-radius: 14px;
+  box-shadow: 0 3px 0 #c9ced8, 0 6px 0 #8a909c, 0 8px 12px rgba(0,0,0,.3);
+}
+#thumbs .say {
+  font-family: inherit; font-weight: 800; border-radius: 18px;
+  box-shadow: 0 4px 0 #c9ced8, 0 8px 0 #8a909c, 0 12px 18px rgba(0,0,0,.35);
+}
+/* station name signs in the world */
+.label { font-weight: 900; box-shadow: 0 .14em 0 rgba(0,0,0,.35); }

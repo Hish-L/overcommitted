@@ -174,7 +174,7 @@ export const TUNING = {
   dashTime: 0.16,
   dashCooldown: 0.6,
   maxBacklog: 8,             // game over when backlog would exceed this
-  storyHold: 7,              // town hall: seconds a story ticket stays popped up mid-screen before it joins the queue
+  storyHold: 4,              // town hall: seconds a story ticket stays popped up mid-screen before it joins the queue
   startConfidence: 100,
   firstOrderDelay: 1.5,
   townhallFirstStoryDelay: 6,
@@ -193,7 +193,7 @@ export const TUNING = {
   deliverBonus: 6,           // confidence regained on delivery
   fireDrain: 2.0,            // confidence/sec per burning rack
   fireSpreadTime: 12,        // seconds until an unattended fire spreads
-  extinguishTime: 1.4,
+  extinguishTime: 3.4,
   plantsEvent: true,         // plant-watering distraction on/off
   choreDrain: 0.25,          // confidence/sec per unwatered planter / unshredded paper pile
   tierUnlock: [0, 60, 150],  // seconds into the game each tier unlocks

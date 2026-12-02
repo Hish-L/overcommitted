@@ -370,11 +370,14 @@ function amexBuilding(scene) {
   // face, the side we look at from Westpac Place, mounted just proud of the chopsticks
   const signK = (signW / 2 + 1.5) / east.len; // sign centre, as a fraction along NE -> SE
   const signTex = canvasTex(1024, 128, (g, w, hh) => {
-    g.fillStyle = '#ffffff';
-    g.font = 'bold 88px "Helvetica Neue", Helvetica, Arial, sans-serif';
+    g.fillStyle = g.strokeStyle = '#ffffff';
+    g.font = '900 88px "Helvetica Neue", Helvetica, Arial, sans-serif';
     g.textAlign = 'center';
     g.textBaseline = 'middle';
+    g.lineWidth = 5; // a white outline on top of the heaviest weight: thicker strokes
+    g.lineJoin = 'round';
     g.fillText('AMERICAN EXPRESS', w / 2, hh / 2 + 4, w - 40);
+    g.strokeText('AMERICAN EXPRESS', w / 2, hh / 2 + 4, w - 40);
   }, false);
   const sign = new THREE.Mesh(new THREE.PlaneGeometry(signW, signH), lambert({ map: signTex, transparent: true, alphaTest: 0.1 }));
   sign.position.set(
