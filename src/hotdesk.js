@@ -1,6 +1,9 @@
 // Hot-desking: from 9am, office workers come in through the glass door, walk to a random
 // free dev workstation and sit there for the rest of the game, until only a
 // handful of desks are left for the player.
+// Town hall: a staged 9am rush walks out of the lift car itself (game.js starts it
+// with rush()), and from then on people take bathroom breaks out through the glass
+// door and back. Anyone on their feet is an obstacle (game.js collide()).
 import * as THREE from 'three';
 import { TUNING } from './data.js';
 import { makePerson, seatPerson } from './models.js';
@@ -16,6 +19,8 @@ const LINES = [
   'I have back-to-backs until 5.',
 ];
 const WALK_SPEED = 2.4;
+const BREAK_LINES = ['Bathroom break.', 'Back in five.', "Don't touch my desk.", 'Nature calls.', 'Just stretching my legs.'];
+const WALKING = new Set(['walk', 'leave', 'break', 'return']);
 const pick = (a) => a[(Math.random() * a.length) | 0];
 const rand = (a, b) => a + Math.random() * (b - a);
 
@@ -45,6 +50,23 @@ export class HotDesk {
     this.keepFree = TUNING.hotDeskKeepFree[(Math.random() * TUNING.hotDeskKeepFree.length) | 0];
     this.doorOpen = 0;
     this.doorHold = 0;
+    this.carHold = 0; // town hall: keeps the lift car's doors open while people step out
+    this.toArrive = 0;
+    this.breakIn = Infinity;
+  }
+
+  // people on their feet, for player collision
+  walkers() {
+    return this.bots.filter((b) => WALKING.has(b.state) && b.mesh.visible);
+  }
+
+  // town hall 9am: n people step out of the lift car, one after another
+  rush(n) {
+    this.started = true;
+    this.toArrive = n;
+    this.nextIn = 0.9; // once the camera has swung round to the lift
+    this.carHold = 1.5;
+    this.breakIn = rand(...TUNING.townhallBreakEvery) + 6;
   }
 
   freeDesks() {
@@ -81,11 +103,12 @@ export class HotDesk {
 
   update(dt) {
     const g = this.game;
-    if (!this.started && g.clockMinutes() >= TUNING.hotDeskStart) {
+    if (g.townhall) this.updateTownhall(dt);
+    else if (!this.started && g.clockMinutes() >= TUNING.hotDeskStart) {
       this.started = true;
-      g.ui.banner('☕ 9:00 AM', 'The hot-deskers have arrived. Grab a workstation while you still can.', 'warn');
+      g.ui.banner('☕ 9:00 AM', 'Hot-deskers are here. Grab a desk!', 'warn');
     }
-    if (this.started && this.freeDesks().length > this.keepFree) {
+    if (!g.townhall && this.started && this.freeDesks().length > this.keepFree) {
       this.nextIn -= dt;
       if (this.nextIn <= 0) {
         const spawned = this.spawn();
@@ -96,6 +119,19 @@ export class HotDesk {
     }
     for (const b of [...this.bots]) this.updateBot(b, dt);
     this.animateDoors(dt);
+  }
+
+  updateTownhall(dt) {
+    if (this.toArrive > 0 && (this.nextIn -= dt) <= 0) {
+      if (this.spawn(true)) this.toArrive--;
+      else this.toArrive = 0; // no safe desk left
+      this.nextIn = rand(...TUNING.townhallArriveEvery);
+    }
+    if ((this.breakIn -= dt) <= 0) {
+      this.breakIn = rand(...TUNING.townhallBreakEvery);
+      const seated = this.bots.filter((b) => b.state === 'seated');
+      if (seated.length) this.startBreak(pick(seated));
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -188,19 +224,43 @@ export class HotDesk {
   // ---------------------------------------------------------------------------
   // Bots
   // ---------------------------------------------------------------------------
-  spawn() {
-    const lift = this.world.lift;
+  // fromCar: step out of the lift car behind the glass door (town hall 9am)
+  spawn(fromCar = false) {
+    const lift = this.world.lift, car = this.world.elevator;
     const bot = { tile: { ...lift.tile }, state: 'walk', walkT: Math.random() * 6 };
     const choice = this.chooseDesk(bot);
     if (!choice) return false;
     bot.mesh = makePerson({ shirt: pick(SHIRTS), tie: Math.random() < 0.3 });
     bot.mesh.position.set(lift.x, 0, lift.z);
-    bot.mesh.rotation.y = 0;
+    bot.mesh.rotation.y = Math.PI; // facing into the office
     this.game.scene.add(bot.mesh);
     this.assign(bot, choice);
+    if (fromCar && car) {
+      bot.mesh.position.set(car.x + rand(-0.25, 0.25), 0, car.z);
+      bot.waypoints.unshift({ x: lift.x, z: lift.z });
+      this.carHold = 1.6;
+    }
     this.bots.push(bot);
     this.doorHold = 1.4;
     return true;
+  }
+
+  // town hall: a seated person gets up, heads out the glass door to the bathroom,
+  // and comes back to the same desk a while later
+  startBreak(bot) {
+    const lift = this.world.lift, desk = bot.desk;
+    const route = this.path(bot.tile, lift.tile);
+    if (!route) return;
+    // where they stand to sit down; bot.tile ends up on the door (a wall tile) on the way out
+    bot.home = { ...bot.tile };
+    standPerson(bot.mesh);
+    const front = this.world.toWorld(bot.tile.c, bot.tile.r);
+    bot.mesh.position.set(front.x, 0, front.z);
+    desk.bump = null; // empty chair while they're away
+    bot.waypoints = route.map(({ c, r }) => this.world.toWorld(c, r));
+    bot.waypoints.push({ x: lift.x, z: lift.z });
+    bot.state = 'break';
+    this.game.ui.bubble(bot.mesh, pick(BREAK_LINES));
   }
 
   assign(bot, { desk, path }) {
@@ -212,7 +272,21 @@ export class HotDesk {
 
   updateBot(bot, dt) {
     const m = bot.mesh;
-    if (bot.state === 'walk' || bot.state === 'leave') {
+    if (bot.state === 'away') {
+      if ((bot.awayT -= dt) > 0) return;
+      // back through the glass door and over to their desk
+      const lift = this.world.lift;
+      const route = this.path(lift.tile, bot.home);
+      if (!route) { bot.awayT = 1; return; } // way blocked for now: stay out a little longer
+      m.position.set(lift.x, 0, lift.z);
+      m.visible = true;
+      bot.tile = { ...lift.tile };
+      bot.waypoints = route.map(({ c, r }) => this.world.toWorld(c, r));
+      bot.state = 'return';
+      this.doorHold = 1.4;
+      return;
+    }
+    if (WALKING.has(bot.state)) {
       const wp = bot.waypoints[0];
       if (!wp) return this.arrive(bot);
       const dx = wp.x - m.position.x, dz = wp.z - m.position.z;
@@ -246,6 +320,15 @@ export class HotDesk {
   }
 
   arrive(bot) {
+    if (bot.state === 'break') {
+      // out the glass door; they're gone for a bit (see updateBot 'away')
+      bot.mesh.visible = false;
+      bot.state = 'away';
+      bot.awayT = rand(...TUNING.townhallBreakAway);
+      this.doorHold = 1.4;
+      return;
+    }
+    if (bot.state === 'return') return this.sitDown(bot);
     if (bot.state === 'leave') {
       this.game.scene.remove(bot.mesh);
       this.bots.splice(this.bots.indexOf(bot), 1);
@@ -267,6 +350,11 @@ export class HotDesk {
     // claim it now so nobody else (or the player) grabs it mid-sit
     desk.takenBy = bot;
     desk.reservedBy = null;
+    this.sitDown(bot);
+  }
+
+  sitDown(bot) {
+    const desk = bot.desk;
     const g = desk.group;
     const local = new THREE.Vector3(0.14 * desk.model.scale.x, 0, 0.63 * desk.model.scale.x);
     bot.seat = local.applyAxisAngle(new THREE.Vector3(0, 1, 0), g.rotation.y).add(g.position);
@@ -296,12 +384,22 @@ export class HotDesk {
 
   animateDoors(dt) {
     this.doorHold -= dt;
+    this.carHold -= dt;
     // automatic door: also opens when the player walks up to it
     const { lift } = this.world, p = this.game.player.position;
     const near = Math.hypot(p.x - lift.x, p.z - lift.z) < 1.5;
     const target = this.doorHold > 0 || near ? 1 : 0;
     this.doorOpen += (target - this.doorOpen) * Math.min(1, dt * 6);
     for (const d of lift.doors) d.position.x = d.userData.x + this.doorOpen * d.userData.slide;
+  }
+}
+
+// undo models.seatPerson: legs straight, feet on the floor
+function standPerson(p) {
+  p.position.y = 0;
+  for (const leg of [p.userData.legL, p.userData.legR]) {
+    leg.rotation.x = 0;
+    leg.position.set(leg.position.x, 0.18, 0);
   }
 }
 

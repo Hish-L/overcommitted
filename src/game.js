@@ -11,6 +11,7 @@ import { sfx } from './audio.js';
 import { device, keyHint } from './device.js';
 
 const PLAYER_R = 0.3;
+const WALKER_R = 0.24; // someone walking around the office, for bumping into
 const EYE_HEIGHT = 1.35;
 // After "Check In": the lift climbs the glass shaft from RIDE_FROM while the camera
 // glides from the menu shot into the player's eyes (done by INTRO_TIME), then
@@ -26,6 +27,7 @@ const TITLE = { level: INTRO_TIME + 0.7, levelFor: 3, sca: LIFT.walk, end: LIFT.
 const smooth = (k) => k * k * (3 - 2 * k);
 const LOOK_SENS = 0.0025;
 const OUTAGE_TIME = 10; // Outlook outage: seconds you can't move or do anything
+const MEETING_GAP = 1.7; // seconds between meeting lines (the meeting chore is 5s: ~3 lines)
 const MEETING_LINES = ["Let's take this offline.", 'Can everyone see my screen?', "You're on mute.", "Let's circle back on that.", 'This could have been an email.', 'Quick one, promise.', 'Any other business?', "Let's align on next steps."];
 const TURN_SPEED = 2.6; // rad/s for arrow-key turning
 const pick = (arr) => arr[(Math.random() * arr.length) | 0];
@@ -178,6 +180,11 @@ export class Game {
       this.setFire(st, false);
       if (st.initialItem) this.placeOn(st, new Item(st.initialItem, this.scene));
     }
+    this.setHasExt(false);
+    this.reignited = false; // town hall: the first fire fakes going out once
+    this.reigniteT = 0; // flare after it relights
+    this.reignite = null; // { st, t }: the put-out fire, relighting in t seconds
+    this.nineAmIn = null; // town hall: seconds until the 9am hot-desk rush (set by the first delivery)
     this.chores.reset();
     this.held?.dispose();
     this.held = null;
@@ -264,7 +271,7 @@ export class Game {
       const open = !this.townhall || !!th;
       const label = th?.label ?? st.def.label;
       st.dispense = open ? { item: st.def.item, label, lines: th?.lines ?? st.def.lines } : null;
-      for (const o of [st.npc, st.icon, st.label]) if (o) o.visible = open;
+      for (const o of [st.npc, st.label]) if (o) o.visible = open;
       st.seatBump ??= st.bump;
       st.bump = open ? st.seatBump : null; // no invisible person to bump into
       if (st.label) {
@@ -378,6 +385,7 @@ export class Game {
     if (this.state === 'intro') this.updateIntro(dt, input);
     if (this.cinematic) {
       if (this.state === 'playing') this.updateCinematic(dt);
+      if (this.townhall && this.state === 'playing') this.hotdesk.update(dt); // the 9am rush walks out during its shot
       this.animateWorld(dt);
       return;
     }
@@ -389,10 +397,12 @@ export class Game {
 
     this.updatePlayer(dt, input);
     this.updateStations(dt);
-    if (!this.townhall) this.hotdesk.update(dt);
+    this.hotdesk.update(dt);
+    this.updateNineAm(dt);
     this.phil.update(dt);
     this.updateOrders(dt);
     this.updateChaos(dt);
+    this.updateReignite(dt);
     this.updateBeacon();
     if (this.stats.delivered && (this.peekIn -= dt) <= 0) { // only once the first ticket is in
       this.peekIn = 25;
@@ -493,6 +503,18 @@ export class Game {
   }
 
   collide(pos) {
+    // people on their feet (hot-deskers walking in or off to the bathroom, and Phil)
+    // shove you aside first; the walls below then keep you out of the furniture
+    const walkers = this.hotdesk.walkers().map((b) => b.mesh);
+    if (this.phil.mesh.parent) walkers.push(this.phil.mesh);
+    for (const m of walkers) {
+      const dx = pos.x - m.position.x, dz = pos.z - m.position.z;
+      const min = PLAYER_R + WALKER_R, d2 = dx * dx + dz * dz;
+      if (d2 >= min * min || d2 < 1e-9) continue;
+      const d = Math.sqrt(d2);
+      pos.x += (dx / d) * (min - d);
+      pos.z += (dz / d) * (min - d);
+    }
     const { tileAt, cell, toWorld } = this.world;
     const { c: c0, r: r0 } = tileAt(pos.x, pos.z);
     for (let r = r0 - 1; r <= r0 + 1; r++) {
@@ -674,6 +696,17 @@ export class Game {
       if (this.held) this.ui.float(this.inFront(), 'Find a desk to put that on', 'info');
       return;
     }
+    if (st.extSpot && this.needExt()) {
+      this.setHasExt(true);
+      sfx.pickup();
+      this.ui.float(st.slot, '🧯 Got it! Now follow the red beam', 'good');
+      return;
+    }
+    if (st.fire && this.needExt()) {
+      this.ui.float(st.slot, '🧯 Grab the fire extinguisher first! Follow the red beam', 'bad');
+      sfx.wrong();
+      return;
+    }
     if (st.fire && !this.held && st.item?.type === 'playbook') {
       this.hold(this.takeFrom(st));
       sfx.pickup();
@@ -811,6 +844,11 @@ export class Game {
         if (Math.random() < dt * 2) this.ui.float(st.slot, 'Need the 🧯 Incident Response Playbook!', 'bad');
         return;
       }
+      if (this.needExt()) {
+        if (Math.random() < dt * 2) this.ui.float(st.slot, '🧯 Grab the fire extinguisher first!', 'bad');
+        return;
+      }
+      if (this.reigniteT > 0) return; // it just flared back up: let go and look at it
       this.working = true;
       this.spraying = st;
       st.extT += dt;
@@ -819,6 +857,11 @@ export class Game {
         const at = this.fireCentre(st);
         smokeBurst(this.spray, at.set(st.slot.x, at.y, st.slot.z));
         this.extLinger = 1.6; // hold the shot on the smoke clearing
+        // town hall: the first fire looks out... then relights 6s later (see updateReignite)
+        if (this.townhall && !this.reignited) {
+          this.reignited = true;
+          this.reignite = { st, t: 6 };
+        }
         this.setFire(st, false);
         sfx.done();
         this.ui.float(st.slot, 'Incident resolved! Post-mortem scheduled for 3 hours.', 'good');
@@ -830,8 +873,18 @@ export class Game {
       this.working = true;
       if (kind === 'shred' && Math.random() < dt * 6) sfx.shred();
       if (kind === 'water' && Math.random() < dt * 12) sfx.drip();
-      // the meeting: Pat, Lorna and Shiv take turns saying nothing
-      if (kind === 'meeting' && Math.random() < dt * 0.9) this.npcSay(pick(this.world.stations.filter((s) => s.key === 'M')), pick(MEETING_LINES), 'big');
+      // the meeting: Pat, Lorna and Shiv take turns saying nothing, one line every
+      // MEETING_GAP seconds, in seat order, working through the script in order
+      if (kind === 'meeting') {
+        this.meetT = (this.meetT ?? MEETING_GAP) + dt;
+        if (this.meetT >= MEETING_GAP) {
+          this.meetT = 0;
+          const seats = this.world.stations.filter((s) => s.key === 'M');
+          const n = this.meetN = (this.meetN ?? -1) + 1;
+          for (const s of seats) if (s.npc) this.ui.unbubble(s.npc); // one speaker at a time
+          this.npcSay(seats[n % seats.length], MEETING_LINES[n % MEETING_LINES.length], 'big');
+        }
+      }
       if (this.chores.work(st, dt)) {
         sfx.done();
         this.ui.float(st.slot, CHORES[kind].done, 'good');
@@ -859,7 +912,8 @@ export class Game {
     let icon = null, label = '';
     if (this.townhall) {
       // one button does everything: it just names what it will do right now
-      if (st?.fire) [icon, label] = ['🧯', 'Hold'];
+      if (st?.extSpot && this.needExt()) [icon, label] = ['🧯', 'Grab'];
+      else if (st?.fire) { if (this.hasExt) [icon, label] = ['🧯', 'Hold']; }
       else if (st?.chore) [icon, label] = [CHORES[st.chore.kind].emoji, 'Hold'];
       else if (held && st?.kind === 'deliver') [icon, label] = ['📁', 'Deliver'];
       else if (!held && this.wanted(st)) [icon, label] = ['✋', 'Grab'];
@@ -879,7 +933,7 @@ export class Game {
       else if (folderish) [icon, label] = ['📥', 'Add'];
     }
     const workable = st && !st.takenBy && (st.fire
-      ? held?.type === 'playbook' || this.mode === 'townhall'
+      ? held?.type === 'playbook' || (this.mode === 'townhall' && this.hasExt)
       : st.chore ? true : st.kind === 'workstation' && st.item && PROCESS.workstation[st.item.type]);
     return {
       icon: icon ?? '✋',
@@ -903,10 +957,14 @@ export class Game {
       // one short instruction at a time
       const o = this.orders[0], st = this.target;
       const say = (emoji, hint) => ({ emoji, name: '', hint, contents: [] });
-      if (this.outageT > 0) return say('📧', `Outlook is down. You can't move or do anything (${Math.ceil(this.outageT)}s)`);
+      if (this.outageT > 0) return say('📧', `Outlook is down (${Math.ceil(this.outageT)}s)`);
       // a fire interrupts everything until it's out
+      if (this.needExt()) {
+        if (st?.extSpot) return say('🧯', `${pressHint()} to grab the fire extinguisher`);
+        return say('🔥', 'Fire! Grab the 🧯 extinguisher at the red beam');
+      }
       if (st?.fire) return say('🔥', `${holdHint()} to put out the fire`);
-      if (this.world.stations.some((s) => s.fire)) return say('🔥', 'Fire! Walk to the red beam');
+      if (this.world.stations.some((s) => s.fire)) return say('🧯', 'Take the extinguisher to the red beam');
       // so does a chore, more politely
       const chore = CHORES[(st?.chore ?? this.chores.list[0]?.chore)?.kind];
       if (st?.chore) return say(chore.emoji, `${holdHint()} to ${chore.verb}`);
@@ -1000,7 +1058,7 @@ export class Game {
       st.item = null;
       st.done = false;
       this.setFire(st, true);
-      this.ui.banner('🔥 PRODUCTION INCIDENT!', `You left infra on the rack too long. Grab the 🧯 Playbook and ${keyHint('work')}!`, 'bad');
+      this.ui.banner('🔥 PRODUCTION INCIDENT!', `Grab the 🧯 Playbook, then ${keyHint('work')}`, 'bad');
       sfx.alarm();
     } else {
       st.item.setType(st.def.ruin);
@@ -1026,7 +1084,44 @@ export class Game {
     } else if (st.fireFx) {
       this.scene.remove(st.fireFx);
       st.fireFx = null;
+      if (!this.reignite && !this.world.stations.some((s) => s.fire)) this.setHasExt(false); // back on the oak table
     }
+  }
+
+  // town hall 9am: the lift doors open and the hot-deskers roll out one by one to
+  // fill the desks; the camera swings round to the lift so you see it happen
+  updateNineAm(dt) {
+    if (this.nineAmIn == null || (this.nineAmIn -= dt) > 0) return;
+    this.nineAmIn = null;
+    const [out, , back] = TUNING.townhallCutscene;
+    this.hotdesk.rush(TUNING.townhallArrivals);
+    this.ui.banner('☕ 9:00 AM', 'Here come the hot-deskers', 'warn', (out + TUNING.townhallNineAmHold + back) * 1000);
+    sfx.done(); // the lift's ding
+    this.startCinematic({ kind: 'nineam', target: this.world.lift });
+    this.spawnIn = Math.max(this.spawnIn, 1.2); // next story card a beat after the camera is back
+  }
+
+  // town hall: the fake-out fire relights where it was, and you still have the extinguisher
+  updateReignite(dt) {
+    if (!this.reignite || (this.reignite.t -= dt) > 0) return;
+    const { st } = this.reignite;
+    this.reignite = null;
+    this.setFire(st, true);
+    this.stats.fires--; // same incident, not a new one
+    this.reigniteT = 1.4;
+    sfx.alarm();
+    this.ui.banner('⚠️ FIRE HAS REIGNITED', 'Hot spot detected. Extinguish again.', 'bad', 2200);
+  }
+
+  // town hall: carrying the oak-table extinguisher (needed before you can spray a fire)
+  setHasExt(on) {
+    this.hasExt = on;
+    if (this.world.extinguisher) this.world.extinguisher.visible = !on;
+  }
+
+  // town hall: a fire is burning and the extinguisher is still on the oak table
+  needExt() {
+    return this.townhall && !this.hasExt && this.world.stations.some((s) => s.fire);
   }
 
   fireCentre(st) {
@@ -1111,7 +1206,7 @@ export class Game {
 
   // town hall: player is mid-distraction (chore, outage or fire), so hold the next pop-up/interruption
   distracted() {
-    return this.chores.list.length > 0 || this.outageT > 0 || this.world.stations.some((s) => s.fire);
+    return this.chores.list.length > 0 || this.outageT > 0 || !!this.reignite || this.nineAmIn != null || !!this.cinematic || this.world.stations.some((s) => s.fire);
   }
 
   // town hall: does any open ticket need what this desk hands out?
@@ -1133,6 +1228,7 @@ export class Game {
     this.spawnIn = TUNING.townhallStoryGap; // let the player breathe before the next story
     this.ui.thumbsUp(pick(THUMBS_UP));
     if (st.npc) this.npcSay(st, 'Outstanding work.');
+    if (this.achieved.length === 1) this.nineAmIn = TUNING.townhallStoryGap; // 9am: the hot-deskers arrive
     if (this.achieved.length % 2 === 0) {
       this.townhallChaosPending = true;
       this.chaosIn = TUNING.townhallStoryGap; // a breather after the delivery before the reveal
@@ -1156,7 +1252,8 @@ export class Game {
     const o = this.townhall && this.orders[0];
     const fire = this.townhall && this.world.stations.find((s) => s.fire);
     const chore = this.townhall && !fire && this.chores.list[0];
-    const st = fire || chore || (o && this.world.stations.find((s) => (this.held ? s.kind === 'deliver' : s.dispense?.item === STATIONS[o.from].item)));
+    const extSpot = fire && !this.hasExt && this.world.stations.find((s) => s.extSpot);
+    const st = (extSpot && { x: this.world.extinguisher.position.x, z: extSpot.z }) || fire || chore || (o && this.world.stations.find((s) => (this.held ? s.kind === 'deliver' : s.dispense?.item === STATIONS[o.from].item)));
     this.beacon.material.color.setHex(fire ? 0xff3322 : chore ? 0x44aaff : 0x44ff88);
     this.beacon.visible = !!st && !this.tvView; // not across the TV while the training is up close
     if (!st) return;
@@ -1230,7 +1327,8 @@ export class Game {
       this.outageT -= dt;
       if (this.outageT <= 0) {
         sfx.done();
-        this.ui.banner('📧 OUTLOOK IS BACK', 'You have 1,204 unread emails. As you were.', 'good');
+        this.ui.banner('📧 OUTLOOK IS BACK', 'As you were', 'good', 2200);
+        this.spawnIn = Math.max(this.spawnIn, 2.4); // next story ticket pops up once the banner has cleared
       }
     }
     // Town hall story interruptions are durable milestones. They survive a speed-run delivery,
@@ -1259,7 +1357,7 @@ export class Game {
   // Try each staged event at most once. A missing/occupied target must not consume the
   // milestone; advancing through the list also prevents one unavailable prop deadlocking it.
   triggerTownhallChaos() {
-    const list = ['meeting', 'training', 'outage', 'incident', 'papers'];
+    const list = ['papers', 'training', 'incident', 'outage', 'plants', 'meeting'];
     for (let i = 0; i < list.length; i++) {
       const kind = list[this.chaosN++ % list.length];
       const event = this.triggerChaos(kind);
@@ -1279,8 +1377,8 @@ export class Game {
         const st = pick(options);
         if (st.item && st.item.type !== 'playbook') { st.item.dispose(); st.item = null; }
         this.setFire(st, true);
-        if (this.mode === 'townhall') this.ui.banner('🔥 FIRE!', `Walk up to it and ${holdHint().replace('Hold', 'hold')}`, 'bad', revealMs);
-        else this.ui.banner('🔥 PRODUCTION INCIDENT!', `Someone deployed on a Friday. Grab the 🧯 Playbook and ${keyHint('work')} on the fire!`, 'bad');
+        if (this.mode === 'townhall') this.ui.banner('🔥 FIRE!', 'Grab the 🧯 extinguisher, then put it out!', 'bad', revealMs);
+        else this.ui.banner('🔥 PRODUCTION INCIDENT!', `Grab the 🧯 Playbook, then ${keyHint('work')}`, 'bad');
         sfx.alarm();
         return { kind: kind0, target: st };
       }
@@ -1289,9 +1387,9 @@ export class Game {
         const kind = kind0 === 'plants' ? 'water' : 'shred';
         if (!this.chores.start(kind)) return null;
         const target = this.chores.list[this.chores.list.length - 1];
-        const how = `Walk up and ${(this.townhall ? holdHint() : `hold ${keyHint('work')}`).replace('Hold', 'hold')}`;
-        if (kind === 'water') this.ui.banner('🥀 THE PLANTS ARE WILTING!', `Nobody watered them since the reorg. ${how} to water them.`, 'warn', revealMs);
-        else this.ui.banner('📄 CONFIDENTIAL PAPERS!', `Someone left the board pack on the shredder. ${how} to shred it.`, 'warn', revealMs);
+        const how = this.townhall ? holdHint() : `Hold ${keyHint('work')}`;
+        if (kind === 'water') this.ui.banner('🥀 THE PLANTS ARE WILTING!', `${how} at the planters`, 'warn', revealMs);
+        else this.ui.banner('📄 CONFIDENTIAL PAPERS!', `${how} at the shredder`, 'warn', revealMs);
         sfx.email();
         return { kind: kind0, target };
       }
@@ -1299,27 +1397,27 @@ export class Game {
       case 'training': {
         if (!this.chores.start(kind0)) return null;
         const target = this.chores.list[this.chores.list.length - 1];
-        const hold = holdHint().replace('Hold', 'hold');
-        if (kind0 === 'meeting') this.ui.banner('🗣️ NEEDLESS MEETING!', `Pat, Lorna and Shiv "just need 10 minutes". Face them in the Meeting Room and ${hold} until it's over.`, 'warn', revealMs);
-        else this.ui.banner('🎓 eAcademy: MANDATORY TRAINING OVERDUE', `Timesheet Compliance Policy (Planview). Face the wall TV and ${hold} through every slide.`, 'warn', revealMs);
+        if (kind0 === 'meeting') this.meetT = MEETING_GAP; // first line as soon as you sit down
+        if (kind0 === 'meeting') this.ui.banner('🗣️ NEEDLESS MEETING!', `${holdHint()} in the Meeting Room`, 'warn', revealMs);
+        else this.ui.banner('🎓 eAcademy TRAINING', `${holdHint()} at the wall TV`, 'warn', revealMs);
         sfx.email();
         return { kind: kind0, target };
       }
       case 'outage': {
         this.outageT = OUTAGE_TIME;
-        this.ui.banner('📧 MICROSOFT 364 IS DOWN', "You can't move or do anything until it's back. Nobody can. Have you tried turning it off and on again?", 'bad', (OUTAGE_TIME + revealSecs) * 1000);
+        this.ui.banner('📧 MICROSOFT 364 IS DOWN', 'Sit tight until it\'s back', 'bad', (OUTAGE_TIME + revealSecs) * 1000);
         sfx.alarm();
         return { kind: kind0, target: this.player };
       }
       case 'replyall': {
         this.slowT = 10;
         this.ui.setStatus('📨 Reply-All Storm: movement slowed');
-        this.ui.banner('📨 REPLY-ALL STORM!', '"Please remove me from this list" ×400. Your inbox is melting — you move at half speed.', 'warn');
+        this.ui.banner('📨 REPLY-ALL STORM!', 'You move at half speed', 'warn');
         sfx.email();
         return { kind: kind0, target: this.player };
       }
       case 'audit': {
-        this.ui.banner('🕵️ SURPRISE AUDIT!', 'The Auditor needs something delivered ASAP. Like, yesterday.', 'warn');
+        this.ui.banner('🕵️ SURPRISE AUDIT!', 'Deliver the audit ticket ASAP', 'warn');
         this.spawnOrder({ urgent: true, time: 50, maxTier: 0, requester: 'Auditor' });
         return { kind: kind0, target: this.world.stations.find((s) => s.kind === 'deliver') ?? this.player };
       }
@@ -1338,7 +1436,8 @@ export class Game {
     const mid = from.clone().lerp(shot.position, 0.5);
     mid.y += Math.min(1.4, Math.max(0.5, from.distanceTo(shot.position) * 0.12));
     const matrix = new THREE.Matrix4().lookAt(shot.position, shot.lookAt, cam.up);
-    const [out, hold, back] = TUNING.townhallCutscene;
+    const [out, cutHold, back] = TUNING.townhallCutscene;
+    const hold = event.kind === 'nineam' ? TUNING.townhallNineAmHold : cutHold;
     this.cinematic = {
       event, t: 0, out, hold, back,
       curve: new THREE.CatmullRomCurve3([from, mid, shot.position]),
@@ -1357,6 +1456,11 @@ export class Game {
       : target?.model?.getWorldPosition
         ? target.model.getWorldPosition(new THREE.Vector3())
         : new THREE.Vector3(target?.x ?? this.player.position.x, 0, target?.z ?? this.player.position.z);
+
+    if (kind === 'nineam') {
+      const lift = this.world.lift;
+      return { position: new THREE.Vector3(lift.x + 3.6, 3.1, lift.z - 5.2), lookAt: new THREE.Vector3(lift.x + 0.3, 2.0, lift.z - 0.4) }; // from the open aisle, door low in frame under the banner,, clear of the desk signs
+    }
 
     if (kind === 'training') {
       const lookAt = at.clone();
@@ -1460,7 +1564,7 @@ export class Game {
     const t = performance.now() / 1000;
     tickMatrix(t);
     // lift doors: open from the ding until just after we've walked out
-    const liftOpen = this.state === 'intro' ? this.introT >= LIFT.open : this.state === 'playing' && this.time < 1.5;
+    const liftOpen = this.state === 'intro' ? this.introT >= LIFT.open : this.state === 'playing' && (this.time < 1.5 || this.hotdesk.carHold > 0);
     this.liftOpen = (this.liftOpen ?? 0) + ((liftOpen ? 1 : 0) - (this.liftOpen ?? 0)) * Math.min(1, dt * 4);
     for (const d of this.world.elevator?.doors ?? []) d.position.x = d.userData.x + this.liftOpen * d.userData.slide;
     for (const st of this.world.stations) {
@@ -1499,7 +1603,7 @@ export class Game {
       }
       if (st.fireFx) {
         // the flames shrink and dim as the spray knocks them down
-        animateFire(st.fireFx, t, 1 - 0.7 * Math.min(1, st.extT / TUNING.extinguishTime));
+        animateFire(st.fireFx, t, (1 - 0.7 * Math.min(1, st.extT / TUNING.extinguishTime)) * (1 + this.reigniteT * 0.5)); // flares big when it reignites
       }
       if (st.item) st.item.inner.userData.icon.position.y = 0.42 + Math.sin(t * 3 + st.c) * 0.03;
     }
@@ -1563,21 +1667,33 @@ export class Game {
     const bob = Math.abs(Math.sin(this.walkT)) * 0.05 * this.wobble;
     cam.position.set(p.x, p.y + EYE_HEIGHT + bob, p.z);
     cam.rotation.set(this.pitch, this.yaw + Math.PI, 0, 'YXZ');
-    // eAcademy training: glide to a square-on view of the wall TV while it's being watched
-    const tv = this.world.tv;
-    const watching = this.state === 'playing' && this.working && this.target === tv && tv?.chore?.kind === 'training';
+    // eAcademy training / the needless meeting: glide to a square-on close-up while
+    // you sit through it (tvView is shared by both; closeUp remembers which one)
+    const tv = this.world.tv, meet = this.chores.meeting;
+    const sitting = this.state === 'playing' && this.working;
+    const watching = sitting && this.target === tv && tv?.chore?.kind === 'training' ? 'tv'
+      : sitting && this.target === meet && meet?.chore?.kind === 'meeting' ? 'meeting' : null;
+    if (watching) this.closeUp = watching;
     this.tvView = clamp((this.tvView ?? 0) + (watching ? dt : -dt) * 2.5, 0, 1);
-    if (tv && this.tvView > 0) {
+    if (this.tvView > 0 && (this.closeUp === 'tv' ? tv : meet)) {
       const k = ease(this.tvView), tan = Math.tan(THREE.MathUtils.degToRad(fov / 2));
-      const d = Math.max(1.05 / tan, 1.55 / (tan * cam.aspect)); // 2.1 x 1.2 screen fits under the ticket row / above the controls
-      const c = tv.model.position;
-      cam.position.lerp(_v.set(c.x, c.y, c.z + d), k);
-      cam.quaternion.slerp(_q.setFromEuler(_e.set(0, 0, 0)), k); // straight at the wall (-z)
+      if (this.closeUp === 'tv') {
+        const d = Math.max(1.05 / tan, 1.55 / (tan * cam.aspect)); // 2.1 x 1.2 screen fits under the ticket row / above the controls
+        const c = tv.model.position;
+        cam.position.lerp(_v.set(c.x, c.y, c.z + d), k);
+        cam.quaternion.slerp(_q.setFromEuler(_e.set(0, 0, 0)), k); // straight at the wall (-z)
+      } else {
+        // all three of Pat, Lorna and Shiv across the table, looking into the room (+z)
+        const d = Math.max(0.95 / tan, 1.75 / (tan * cam.aspect));
+        cam.position.lerp(_v.set(meet.x, 1.45, meet.z - d), k);
+        cam.quaternion.slerp(_q.setFromEuler(_e.set(-0.12, Math.PI, 0, 'YXZ')), k);
+      }
       return;
     }
     // putting out a fire: pull back over the shoulder so you see yourself, the jet and
     // the flames, drift slowly round while it burns down, then hold on the smoke clearing
     this.extLinger = Math.max(0, this.extLinger - dt);
+    this.reigniteT = Math.max(0, this.reigniteT - dt);
     const extOn = this.state === 'playing' && (this.spraying || this.extLinger > 0);
     if (this.spraying && this.extView === 0) this.startExtShot();
     this.extView = clamp(this.extView + (extOn ? dt * 3.2 : -dt * 1.8), 0, 1);

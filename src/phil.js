@@ -118,6 +118,7 @@ export class Phil {
       this.throwTicket();
     }
     this.sayIn -= dt;
+    if (this.sayIn <= 0 && this.game.tvView > 0) this.sayIn = 1; // not over a meeting / eAcademy close-up
     if (this.sayIn <= 0) {
       this.sayIn = rand(4, 8);
       this.game.ui.bubble(m, pick(LINES));

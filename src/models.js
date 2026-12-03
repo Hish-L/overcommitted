@@ -1,6 +1,7 @@
 // Low-poly mesh builders for the office. Everything is built from primitives,
 // no external assets needed.
 import * as THREE from 'three';
+import { iconImage, whenIcon } from './icons.js';
 
 const matCache = new Map();
 export function mat(color, opts = {}) {
@@ -36,10 +37,14 @@ export function emojiTexture(emoji) {
     const g = c.getContext('2d');
     g.textAlign = 'center';
     g.textBaseline = 'middle';
-    g.font = `92px ${EMOJI_FONT}`;
-    g.fillText(emoji, 64, 70);
     const t = new THREE.CanvasTexture(c);
     t.colorSpace = THREE.SRGBColorSpace;
+    const img = iconImage(emoji); // our SVG icon (icons.js); the font only for anything unmapped
+    if (img) whenIcon(img, () => { g.drawImage(img, 10, 10, 108, 108); t.needsUpdate = true; });
+    else {
+      g.font = `92px ${EMOJI_FONT}`;
+      g.fillText(emoji, 64, 70);
+    }
     emojiTex.set(emoji, t);
   }
   return emojiTex.get(emoji);
@@ -1015,10 +1020,21 @@ export function makePoster(text, color) {
   g.fillStyle = '#fff';
   g.textAlign = 'center';
   g.font = 'bold 34px Helvetica, Arial';
-  const words = text.split('\n');
-  words.forEach((w, i) => g.fillText(w, 128, 150 - (words.length - 1) * 20 + i * 42));
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
+  const words = text.split('\n');
+  words.forEach((w, i) => {
+    const y = 150 - (words.length - 1) * 20 + i * 42;
+    // an emoji in the line (e.g. "WE ❤") is drawn as our icon, centred with the text
+    const [before, emoji] = w.split(/\s*([^\x00-\x7F]+)$/);
+    const img = emoji && iconImage(emoji);
+    if (!img) return g.fillText(w, 128, y);
+    const tw = g.measureText(before).width, s = 34, gap = 8, x0 = 128 - (tw + gap + s) / 2;
+    g.textAlign = 'left';
+    g.fillText(before, x0, y);
+    g.textAlign = 'center';
+    whenIcon(img, () => { g.drawImage(img, x0 + tw + gap, y - s * 0.82, s, s); t.needsUpdate = true; });
+  });
   const m = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 0.75), new THREE.MeshStandardMaterial({ map: t }));
   return m;
 }
@@ -1064,25 +1080,41 @@ export function makeSplitPhoto(url, { width = 0.92, height = width / 1.5, captio
 }
 
 // Photo with a movie-poster tagline over a dark fade along the bottom.
+// Westpac-style lettering for the lift-door caption: Montserrat ExtraBold, a free
+// lookalike for the (licensed) Westpac typeface, bundled in public/fonts
+let captionFont = null;
+const loadCaptionFont = () => (captionFont ??= new FontFace('Westpac Lookalike', `url(${import.meta.env.BASE_URL}fonts/montserrat-800-latin.woff2)`, { weight: '800' })
+  .load().then((f) => document.fonts.add(f)).catch(() => {})); // fall back to the system font
+
 function captionedPhoto(url, caption) {
   const c = document.createElement('canvas');
   const tex = new THREE.Texture(); // image set on load, so it's uploaded once at full size
   const img = new Image();
-  img.onload = () => {
+  img.onload = async () => {
+    await loadCaptionFont(); // measure and draw in the real font, or the line wrap is wrong
     c.width = img.width; c.height = img.height;
     const g = c.getContext('2d'), w = c.width, h = c.height;
     g.drawImage(img, 0, 0);
-    const fade = g.createLinearGradient(0, h * 0.72, 0, h);
+    const size = Math.round(w * 0.065);
+    g.font = `800 ${size}px "Westpac Lookalike", system-ui, sans-serif`;
+    // too wide for one line at this size: break at the space nearest the middle
+    let lines = [caption];
+    if (g.measureText(caption).width > w * 0.94) {
+      const mid = caption.length / 2;
+      const at = [...caption].reduce((best, ch, i) => (ch === ' ' && Math.abs(i - mid) < Math.abs(best - mid) ? i : best), -1);
+      if (at > 0) lines = [caption.slice(0, at), caption.slice(at + 1)];
+    }
+    const top = h * 0.93 - (lines.length - 1) * size * 1.1;
+    const fade = g.createLinearGradient(0, top - size * 2.2, 0, h);
     fade.addColorStop(0, 'rgba(0,0,0,0)');
     fade.addColorStop(1, 'rgba(0,0,0,0.85)');
     g.fillStyle = fade;
-    g.fillRect(0, h * 0.72, w, h * 0.28);
-    g.font = `italic 900 ${Math.round(w * 0.042)}px system-ui, sans-serif`;
+    g.fillRect(0, top - size * 2.2, w, h);
     g.textAlign = 'center';
     g.fillStyle = '#fff';
     g.shadowColor = 'rgba(0,0,0,0.9)';
     g.shadowBlur = w * 0.01;
-    g.fillText(caption, w / 2, h * 0.93, w * 0.94);
+    lines.forEach((line, i) => g.fillText(line, w / 2, top + i * size * 1.1, w * 0.94));
     tex.image = c;
     tex.needsUpdate = true;
   };

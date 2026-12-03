@@ -182,6 +182,11 @@ export const TUNING = {
   townhallCutscene: [0.9, 2.2, 0.9], // glide to the distraction, hold the shot, glide back
   townhallTimeLimit: 270,    // town hall: the demo ends on the achievements screen at 4:30
   townhallDeskOccupants: 5,  // extra coworkers already seated when the demo begins
+  townhallArrivals: 7,       // town hall 9am: this many hot-deskers walk out of the lift...
+  townhallArriveEvery: [0.9, 1.6], // ...one every this-many seconds
+  townhallNineAmHold: 4.2,   // seconds the 9am camera holds on the lift (the other reveals hold 2.2)
+  townhallBreakEvery: [9, 16], // town hall: someone heads to the bathroom every this-many seconds...
+  townhallBreakAway: [6, 10],  // ...and is gone this long before walking back to their desk
   spawnStart: 28,            // seconds between new initiatives at start
   spawnMin: 7,               // ...and it only gets worse
   spawnDecay: 0.92,          // multiplier per spawned initiative

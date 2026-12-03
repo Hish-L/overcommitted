@@ -9,6 +9,9 @@ import { sfx } from './audio.js';
 import { MenuHeroes } from './menuHeroes.js';
 import { device, setPad } from './device.js';
 import { TouchControls } from './touch.js';
+import { iconifyDOM } from './icons.js';
+
+iconifyDOM(); // every emoji in the page becomes one of our SVG icons (icons.js)
 
 // ---------------------------------------------------------------- scene --
 // The canvas renders at 1x pixel ratio (three's default) to keep devices cool;
@@ -230,6 +233,7 @@ function frame(now) {
   if (game.state === 'over') unlockPointer();
   renderer.render(scene, camera);
   ui.renderLabels(game.labelsOn);
+  for (const p of game.world.posters) p.visible = game.state !== 'menu';
   if (game.state === 'menu') heroes.render(performance.now() / 1000);
   // held item on top of everything (its own scene, depth cleared)
   if ((game.held || game.chores.can.visible) && game.state !== 'menu' && !game.cinematic && game.extView < 0.3) {

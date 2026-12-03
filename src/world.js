@@ -86,6 +86,8 @@ export function buildWorld(scene, { shadowSize = 2048 } = {}) {
     ['WE ❤\nAUDITS', '#d35400'],
   ];
   let posterIdx = 0;
+  let extinguisher = null; // wall-side extinguisher on the oak table
+  const posterMeshes = []; // wall + table posters, hidden on the main menu (see main.js)
 
   for (let r = 0; r < H; r++) {
     grid.push([]);
@@ -202,6 +204,7 @@ export function buildWorld(scene, { shadowSize = 2048 } = {}) {
             p.position.set(x + 0.51, 1.15, z);
             p.rotation.y = Math.PI / 2;
             scene.add(p);
+            posterMeshes.push(p);
           }
         }
         grid[r].push({ solid: true });
@@ -304,7 +307,7 @@ export function buildWorld(scene, { shadowSize = 2048 } = {}) {
     });
     // The fighter-jet photo is wallpapered across the inside of both doors.
     // Each panel is a UV-mapped image half and moves with its own door.
-    const doorPhoto = M.makeSplitPhoto(FIGHTER_JET_POSTER, { width: 0.92, height: 0.92 / 1.5, caption: '“Remember, no points for second place.”' });
+    const doorPhoto = M.makeSplitPhoto(FIGHTER_JET_POSTER, { width: 0.92, height: 0.92 / 1.5, caption: 'Remember, no points for second place.' });
     doors.forEach((door, i) => {
       doorPhoto[i].position.set(0, 0.25, 0.016);
       door.add(doorPhoto[i]);
@@ -420,7 +423,6 @@ export function buildWorld(scene, { shadowSize = 2048 } = {}) {
 
     // floating label (only for the first tile of a run of same stations)
     let label = null;
-    let icon = null;
     const first = key === 'D' ? boardroomMiddle : onDesk || (charAt(c - 1, r) !== key && charAt(c, r - 1) !== key);
     if (key !== 'C' && key !== 'W' && key !== 'O' && !def.regular && first) {
       let text = def.label;
@@ -435,12 +437,6 @@ export function buildWorld(scene, { shadowSize = 2048 } = {}) {
       const ly = key === 'D' ? 2.2 : key === 'M' ? 2.15 : 1.85; // M: clear of the name tags
       label.position.set(x, ly, z);
       scene.add(label);
-    }
-    if (def.kind === 'dispenser') {
-      icon = M.emojiSprite(ITEMS[def.item].emoji, 0.3);
-      if (onDesk) icon.position.set(slotLocal.x, 1.3, slotLocal.z);
-      else icon.position.set(0, 1.45, 0.15);
-      group.add(icon);
     }
 
     const toWorldPos = (v) => v.clone().applyMatrix4(new THREE.Matrix4().makeRotationY(group.rotation.y)).add(group.position);
@@ -464,7 +460,7 @@ export function buildWorld(scene, { shadowSize = 2048 } = {}) {
     scene.add(barBg, barFg);
 
     return {
-      key, def, kind: def.kind, c, r, x, z, dir, group, model, npc, label, icon, slot, bump,
+      key, def, kind: def.kind, c, r, x, z, dir, group, model, npc, label, slot, bump,
       dispense: def.kind === 'dispenser' ? { item: def.item, label: def.label, lines: def.lines } : null,
       item: null,
       progress: 0,
@@ -499,7 +495,20 @@ export function buildWorld(scene, { shadowSize = 2048 } = {}) {
       const poster = M.makePhotoPoster(url, { width, height });
       poster.position.set(x0 + ((i + 0.5) * (x1 - x0)) / PHOTO_POSTERS.length, 0.84 + height / 2, oak[0].z - M.OAK_DEPTH / 2 + 0.08);
       scene.add(poster);
+      posterMeshes.push(poster);
     });
+
+    // the office fire extinguisher, standing between the first two photos. In the
+    // town hall demo a fire means grabbing it first (the oak segments either side
+    // of it count as facing it; see game.js)
+    const gap = PHOTO_POSTERS.length;
+    const extX = x0 + (x1 - x0) / gap;
+    extinguisher = makeExtinguisher();
+    extinguisher.scale.setScalar(1.4);
+    extinguisher.rotation.y = Math.PI / 2; // side-on, so the horn reads
+    extinguisher.position.set(extX, 0.84 + 0.17 * 1.4, oak[0].z - M.OAK_DEPTH / 2 + 0.2);
+    scene.add(extinguisher);
+    for (const s of oak) if (Math.abs(s.x - extX) < 1) s.extSpot = true;
   }
 
   const tileAt = (x, z) => {
@@ -509,7 +518,7 @@ export function buildWorld(scene, { shadowSize = 2048 } = {}) {
   };
   const cell = (c, r) => (r >= 0 && r < H && c >= 0 && c < W ? grid[r][c] : { solid: true });
 
-  return { W, H, grid, stations, planters, tv, spawn, lift, elevator, toWorld, tileAt, cell };
+  return { W, H, grid, stations, planters, tv, posters: posterMeshes, extinguisher, spawn, lift, elevator, toWorld, tileAt, cell };
 }
 
 // ---------------------------------------------------------------------------

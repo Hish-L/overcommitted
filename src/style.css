@@ -99,6 +99,8 @@ kbd {
   padding: 8px 14px;
 }
 .h-emoji { font-size: 34px; }
+/* our SVG icons standing in for emoji (icons.js): sized like an emoji glyph */
+img.ico { display: inline-block; width: 1.2em; height: 1.2em; vertical-align: -0.24em; margin: 0 .04em; pointer-events: none; }
 .h-name { font-weight: 900; }
 .h-hint { font-size: 13px; font-weight: 700; color: rgba(255,255,255,.8); }
 .h-empty { font-size: 13px; font-weight: 700; color: rgba(255,255,255,.65); }
@@ -492,6 +494,7 @@ body.townhall .ticket.achievement .t-head { font-size: clamp(12px, 1.5vw, 19px);
   --edge: 0 4px 0 #2bb673, 0 7px 0 #0f4a2a, 0 10px 16px rgba(0,0,0,.4);
 }
 .ticket.done .t-tick { display: inline; margin: 0 auto; color: #c9ffd9; }
+.ticket.done .t-story { display: none; } /* the team is credited in the tick line instead */
 /* story pop-up: the ticket itself, shown big mid-screen (ui.popTicket) before it flies to the row,
    where it keeps its story line */
 .t-story { font-style: italic; color: #c9d3e0; font-size: clamp(13px, 1.7vw, 21px); line-height: 1.25; margin-top: 4px; }
@@ -568,7 +571,8 @@ body.townhall #tb-work, body.townhall #tb-dash { display: none; }
 #gameover.townhall #go-stats div { align-items: center; }
 
 /* watching the eAcademy TV: the TV has its own progress bar, keep the screen clear */
-body.tv-view #work-bar, body.tv-view #held, body.tv-view #crosshair { display: none !important; }
+body.tv-view #held, body.tv-view #crosshair { display: none !important; }
+body.tv-view:not(.meet-view) #work-bar { display: none !important; } /* the meeting close-up keeps its progress bar */
 body.ext-view #held, body.ext-view #crosshair { display: none !important; }
 
 /* town hall finale: gold card, shimmering title, achievements dealt in one by one with team tags */

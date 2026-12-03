@@ -69,7 +69,7 @@ export class UI {
       el.querySelector('.t-time').textContent = o.overdue ? `OVERDUE ${fmt(o.timeLeft)}` : fmt(o.timeLeft);
       el.classList.toggle('overdue', o.overdue);
       el.classList.toggle('done', !!o.done);
-      if (o.done && o.story && !el.dataset.team) el.querySelector('.t-story').textContent = el.dataset.team = TOWNHALL_STATIONS[o.from].label; // delivered: credit the team
+      if (o.done && o.from && !el.dataset.team) el.querySelector('.t-tick').textContent = `✔ Delivered by ${el.dataset.team = TOWNHALL_STATIONS[o.from].label}`; // delivered: credit the team up top
       if (o.done && el.classList.contains('pop')) { el.style.transform = ''; el.classList.remove('pop', 'dock'); } // delivered mid pop-up: dock now
       el.classList.toggle('urgent', o.urgent && !o.overdue);
       el.classList.toggle('panic', !o.overdue && p < 0.2);
@@ -101,7 +101,8 @@ export class UI {
     }
     document.body.classList.toggle('townhall', game.mode === 'townhall');
     document.body.classList.toggle('cinematic', !!game.cinematic);
-    document.body.classList.toggle('tv-view', game.tvView > 0.5); // watching the eAcademy TV up close
+    document.body.classList.toggle('tv-view', game.tvView > 0.5); // watching the eAcademy TV (or the meeting) up close
+    document.body.classList.toggle('meet-view', game.closeUp === 'meeting');
     document.body.classList.toggle('ext-view', game.extView > 0.5); // pulled back to watch a fire being put out
     // full controls for the first stretch, then just the essentials
     $('#controls').classList.toggle('mini', game.time > CONTROLS_FULL_FOR);
@@ -229,9 +230,13 @@ export class UI {
   }
 
   // -------------------------------------------- world-anchored text (DOM) --
-  bubble(obj, text, cls = '') {
+  unbubble(obj) {
     const old = this.bubbles.find((b) => b.obj === obj && b.kind === 'bubble');
     if (old) { old.el.remove(); this.bubbles.splice(this.bubbles.indexOf(old), 1); }
+  }
+
+  bubble(obj, text, cls = '') {
+    this.unbubble(obj);
     const el = document.createElement('div');
     el.className = `bubble ${cls}`;
     el.textContent = text;

@@ -9,13 +9,13 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="Overcommitted" />
     <link rel="manifest" href="/manifest.webmanifest" />
-    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🔥</text></svg>" />
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 64 64'><g stroke='%231b2233' stroke-width='4' stroke-linejoin='round'><path d='M32 5C40 17 51 24 51 39A19 19 0 0 1 13 39C13 29 19 22 24 15C26 23 29 26 32 28C35 20 30 12 32 5Z' fill='%23ff4d3d'/><path d='M32 30C38 36 42 40 42 46A10 10 0 0 1 22 46C22 40 28 36 32 30Z' fill='%23ffc93c'/></g></svg>" />
     <title>OVERCOMMITTED — SCA Simulator</title>
   </head>
   <body>
     <!-- covers the raw HTML until style.css and the first 3D frame are ready (removed in main.js) -->
     <div id="loading" style="position:fixed;inset:0;z-index:99999;background:#1b2130;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;font:700 28px system-ui,sans-serif;letter-spacing:.08em;transition:opacity .3s">
-      <div style="font-size:56px;animation:ld 1s ease-in-out infinite alternate">🔥</div>
+      <img src="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 64 64'><g stroke='%231b2233' stroke-width='4' stroke-linejoin='round'><path d='M32 5C40 17 51 24 51 39A19 19 0 0 1 13 39C13 29 19 22 24 15C26 23 29 26 32 28C35 20 30 12 32 5Z' fill='%23ff4d3d'/><path d='M32 30C38 36 42 40 42 46A10 10 0 0 1 22 46C22 40 28 36 32 30Z' fill='%23ffc93c'/></g></svg>" width="64" height="64" alt="" style="animation:ld 1s ease-in-out infinite alternate" /><!-- same flame as icons.js; shown before any script runs -->
       <div>LOADING…</div>
       <style>@keyframes ld{to{transform:scale(1.25)}}</style>
     </div>
