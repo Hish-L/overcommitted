@@ -6,7 +6,6 @@ import { MAP } from './data.js';
 import { Game } from './game.js';
 import { UI } from './ui.js';
 import { sfx } from './audio.js';
-import { MenuHeroes } from './menuHeroes.js';
 import { device, setPad } from './device.js';
 import { TouchControls } from './touch.js';
 import { iconifyDOM } from './icons.js';
@@ -39,7 +38,6 @@ const city = buildCity(scene, MAP[0].length, MAP.length);
 const ui = new UI(camera);
 const game = new Game({ scene, world, ui, camera });
 if (import.meta.env.DEV) window.game = game; // dev console handle, e.g. game.triggerChaos('plants')
-const heroes = new MenuHeroes(document.getElementById('menu-heroes'));
 
 function resize() {
   const w = window.innerWidth, h = window.innerHeight;
@@ -375,6 +373,10 @@ function frame(now) {
   if (pressed.has('Enter') && game.state === 'over' && document.activeElement?.tagName !== 'BUTTON') again(); // (a focused button takes Enter as a click)
   else if (pressed.has('Enter') && game.state === 'menu' && !lobbyOpen()) startGame('normal');
   else if (game.state === 'intro' && (pressed.has('Enter') || pressed.has('Space'))) game.skipIntro();
+  // 1-4 = the menu's rows, top to bottom
+  if (game.state === 'menu' && !lobbyOpen() && $('#guide').classList.contains('hidden')) {
+    document.querySelectorAll('#menu .modes button').forEach((b, i) => pressed.has(`Digit${i + 1}`) && b.click());
+  }
 
   city.update(performance.now() / 1000);
   touch.update(game, device.touch && !game.cinematic && (game.state === 'playing' || game.state === 'intro'));
@@ -386,7 +388,6 @@ function frame(now) {
   renderer.render(scene, camera);
   ui.renderLabels(game.labelsOn);
   for (const p of game.world.posters) p.visible = game.state !== 'menu';
-  if (game.state === 'menu') heroes.render(performance.now() / 1000);
   // held item on top of everything (its own scene, depth cleared)
   if ((game.held || game.chores.can.visible) && game.state !== 'menu' && !game.cinematic && game.extView < 0.3) {
     renderer.autoClear = false;

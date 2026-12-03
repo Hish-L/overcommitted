@@ -202,32 +202,36 @@ body.cinematic #thumbs, body.cinematic #peek { opacity: 0; pointer-events: none;
   padding: 26px 30px; border: 2px solid #3c4863; box-shadow: 0 20px 60px rgba(0,0,0,.5); text-align: center;
 }
 .card.wide { width: min(860px, 96vw); text-align: left; }
-/* main menu: card on the left, no dimming, so the building shows on the right */
-#menu { justify-content: flex-start; padding-left: 3vw; background: none; backdrop-filter: none; }
-/* the posing characters stand on the card's top edge, outside it (the card scrolls/clips) */
-/* width: at least a 280-396px card, growing on big/wide windows to fill the space left of the building
-   (the menu camera puts its roof's left edge at about 70vw - 54vh; the card takes 90% of that room) without outgrowing the window's height */
-.menu-wrap { --w: max(clamp(280px, 30.6vw, 396px), min(58.5vw - 48.6vh, 70vh)); position: relative; width: var(--w); max-width: 94vw; margin-top: calc(var(--w) * 0.46); container-type: inline-size; }
-#menu-heroes { position: absolute; left: 0; bottom: calc(100% - 4cqi); width: 100%; height: 50cqi; pointer-events: none; z-index: 1; }
-/* spotlit backdrop behind them so they don't get lost against the city; tucks under the card's top corners */
-.menu-wrap::before {
-  content: ''; position: absolute; z-index: -1; left: 0; right: 0; bottom: calc(100% - 20px); height: calc(46cqi + 20px);
-  background: #fff;
-  /* rectangular glow: soft fade on the left, right and top edges (the bottom hides behind the stage) */
-  mask-image: linear-gradient(90deg, #0000, #0003 10%, #000b 22%, #000 32% 68%, #000b 78%, #0003 90%, #0000), linear-gradient(#0000, #0003 15%, #000b 35%, #000 55%);
-  mask-composite: intersect;
+/* main menu: a column on the left like a console game (logo, blurb, one row per mode), no card,
+   and only the left side dimmed, so the building shows on the right */
+/* --w, the column's width: at least 280-396px, growing on big/wide windows to fill the space left of the building
+   (the menu camera puts its roof's left edge at about 70vw - 54vh; the column takes 90% of that room) without outgrowing the window's height */
+#menu {
+  --w: max(clamp(280px, 30.6vw, 396px), min(58.5vw - 48.6vh, 62vh));
+  justify-content: flex-start; align-items: safe center; overflow-y: auto; padding: 16px 3vw; backdrop-filter: none;
+  background: linear-gradient(90deg, rgba(12,15,24,.92), rgba(12,15,24,.65) calc(var(--w) * .7), #0000 calc(var(--w) * 1.3));
 }
-/* the stage deck they stand on: plank top seen in perspective + dark front lip; the card below is the stage's base */
-.menu-wrap::after {
-  content: ''; position: absolute; z-index: 0; left: 7.5cqi; right: 7.5cqi; bottom: calc(100% - 3cqi); height: 9cqi; pointer-events: none;
-  clip-path: polygon(5% 0, 95% 0, 100% 70%, 100% 100%, 0 100%, 0 70%);
-  background:
-    linear-gradient(#0000 70%, #5a3d22 70%, #3e2915),
-    repeating-linear-gradient(90deg, #0000 0 11cqi, rgba(0,0,0,.18) 11cqi 11.4cqi),
-    linear-gradient(#b98a55, #d9ad74 70%);
+/* everything inside is sized in em, so the whole column grows with its width */
+.menu-col { width: var(--w); max-width: 94vw; font-size: max(13px, var(--w) * .04); text-align: left; }
+#menu .logo { font-size: 3.6em; letter-spacing: .02em; text-shadow: 0 .074em 0 #a86f00, 0 .12em .3em rgba(0,0,0,.7); }
+#menu .logo span { display: block; text-shadow: 0 .074em 0 #8f1f1f, 0 .12em .3em rgba(0,0,0,.7); }
+#menu .tagline { font-size: 1.45em; margin: .45em 0 .4em; }
+#menu .premise { font-size: 1.1em; margin: 0 0 1.1em; text-shadow: 0 2px 0 rgba(0,0,0,.5); }
+.modes { display: grid; gap: .8em; }
+/* a row per mode: key | name over a one-line blurb */
+#menu .modes button { display: flex; align-items: center; gap: .8em; padding: .55em 1em; font-size: 1em; text-align: left; border-radius: .75em; transition: transform .12s; }
+#menu .modes button:hover:not(:active) { transform: translateX(.5em); }
+.modes b { display: block; font-size: 1.3em; }
+.modes small { display: block; font-size: .85em; font-weight: 700; opacity: .8; }
+.modes kbd.cap { margin: 0; font-size: 1.1em; }
+/* phones on their side: drop the blurbs, and put the rows two across where they fit */
+@media (max-height: 540px) {
+  #menu { --w: clamp(280px, 42vw, 400px); }
+  #menu .premise, .modes small, .modes kbd { display: none; }
+  #menu .modes button { padding: .5em .7em; white-space: nowrap; }
+  .modes b { font-size: 1.05em; }
 }
-#menu .card { width: 100%; padding: 28px; container-type: inline-size; }
-#menu .logo { font-size: 9.4cqi; letter-spacing: 0.02em; white-space: nowrap; }
+@media (max-height: 540px) and (min-width: 700px) { .modes { grid-template-columns: 1fr 1fr; } }
 .logo { font-size: 54px; font-weight: 900; letter-spacing: 2px; color: #ffcf33; text-shadow: 0 4px 0 #a86f00; line-height: 1; }
 .logo span { color: #ff5b5b; text-shadow: 0 4px 0 #8f1f1f; }
 .tagline { font-size: 23px; margin: 8px 0 12px; color: #9fc2ff; font-weight: 700; }
@@ -373,8 +377,6 @@ body.touch #status { left: 50%; transform: translateX(-50%); bottom: auto; top: 
 
   /* menus have to fit ~390px of height */
   .card { padding: 16px 20px; max-height: calc(100dvh - 16px - var(--sat) - var(--sab)); }
-  .menu-wrap { width: clamp(250px, 32vw, 440px); margin-top: calc(clamp(250px, 32vw, 440px) * 0.46); }
-  #menu .card { padding: 16px 18px; }
   .tagline { font-size: 17px; margin: 6px 0 6px; }
   .premise { font-size: 15px; margin: 6px 0; }
   .buttons { margin-top: 10px; }
@@ -396,11 +398,6 @@ body.touch #status { left: 50%; transform: translateX(-50%); bottom: auto; top: 
 #rotate .r-icon { font-size: 64px; animation: rotate-hint 2s ease-in-out infinite; }
 @keyframes rotate-hint { 0%, 20% { transform: rotate(0); } 50%, 80% { transform: rotate(-90deg); } 100% { transform: rotate(0); } }
 @media (orientation: portrait) { body.touch #rotate { display: flex; } }
-/* the shortest phones: the posing heroes don't fit above the menu card */
-@media (max-height: 420px) {
-  #menu-heroes, .menu-wrap::before, .menu-wrap::after { display: none; }
-  .menu-wrap { margin-top: 0; width: clamp(280px, 42vw, 400px); }
-}
 
 /* town hall demo */
 #banner.good { background: rgba(10,95,45,.93); border-color: #5af168; box-shadow: 0 6px 0 #2bb673, 0 11px 0 #0b4a24, 0 16px 24px rgba(0,0,0,.45); }
@@ -524,23 +521,8 @@ body #title-card.big {
   top: 42%; font-size: clamp(110px, 26vw, 380px);
   transition: opacity .5s, transform .5s cubic-bezier(.2,1.6,.4,1);
 }
-/* main menu buttons: the two ways to play on top (solo, co-op), the extras below
-   (stacked when the card is too narrow for that) */
-#menu .buttons { display: grid; grid-template-columns: 1fr 1fr; }
-#menu .buttons button { padding-inline: 8px; white-space: nowrap; min-height: 46px; }
-@container (max-width: 305px) { #menu .buttons { grid-template-columns: 1fr; gap: 8px; } }
 /* town hall demo on touch: a single action button */
 body.townhall #tb-work, body.townhall #tb-dash { display: none; }
-/* roomy windows: the card's contents grow with the card (px sizes are the floor, for the smallest cards).
-   Sized from --w, not cqi: Firefox resolves cqi here against a stale card width until the element is hovered. */
-@media (min-height: 600px) {
-  #menu .card { --u: calc(var(--w) * 0.00872); padding: max(25px, var(--w) * 0.064); } /* --u: 1% of the card's inner width */
-  #menu .logo { font-size: calc(10.8 * var(--u)); }
-  #menu .tagline { font-size: max(21px, 6 * var(--u)); margin: .45em 0 .65em; }
-  #menu .premise { font-size: max(16px, 4.7 * var(--u)); }
-  #menu .buttons { gap: max(9px, 2.6 * var(--u)); margin-top: max(14px, 4.2 * var(--u)); }
-  #menu .buttons button { font-size: max(14px, 4.2 * var(--u)); padding-block: .6em; min-height: 2.9em; border-radius: .6em; }
-}
 
 /* town hall: thumbs-up guy, bottom right, after each delivered achievement */
 #thumbs {
