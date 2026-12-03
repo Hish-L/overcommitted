@@ -34,8 +34,17 @@ export class UI {
     const live = new Set();
     // left to right: open tickets newest first, then delivered ones (most recent first)
     const row = [...game.orders].reverse().concat([...game.done].reverse());
+    // settle the row first (drop old tickets, put the rest in their slots) so a new story
+    // ticket measures the slot it will really dock in before popping up mid-screen
+    for (const o of row) live.add(o.id);
+    for (const [id, el] of this.orderEls) {
+      if (!live.has(id)) {
+        el.remove();
+        this.orderEls.delete(id);
+      }
+    }
+    row.forEach((o, i) => { const el = this.orderEls.get(o.id); if (el) el.style.order = i; });
     for (const [i, o] of row.entries()) {
-      live.add(o.id);
       let el = this.orderEls.get(o.id);
       if (!el) {
         el = document.createElement('div');
@@ -65,12 +74,6 @@ export class UI {
       el.classList.toggle('urgent', o.urgent && !o.overdue);
       el.classList.toggle('panic', !o.overdue && p < 0.2);
       for (const chip of el.querySelectorAll('.chip')) chip.classList.toggle('have', heldContents.includes(chip.dataset.n));
-    }
-    for (const [id, el] of this.orderEls) {
-      if (!live.has(id)) {
-        el.remove();
-        this.orderEls.delete(id);
-      }
     }
 
     // meters
