@@ -25,11 +25,15 @@ assert.match(code, /^[A-HJ-NP-Z2-9]{5}$/);
 const guest = open(`?code=${code}`);
 assert.deepEqual(await json(host), { t: 'joined' });
 
-// signalling is relayed both ways, untouched
+// signalling (and a relayed game) is passed both ways, untouched
 host.send('{"sdp":"offer"}');
 assert.equal(await guest.next(), '{"sdp":"offer"}');
 guest.send('{"sdp":"answer"}');
 assert.equal(await host.next(), '{"sdp":"answer"}');
+host.send('{"t":"relay"}');
+assert.equal(await guest.next(), '{"t":"relay"}');
+guest.send('{"g":{"t":"p","me":[1,2,3]}}');
+assert.equal(await host.next(), '{"g":{"t":"p","me":[1,2,3]}}');
 
 // keep-alive
 host.send('ping');

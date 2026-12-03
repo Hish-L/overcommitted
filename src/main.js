@@ -229,7 +229,6 @@ const WHY = {
   notfound: 'No lobby with that code. Check it with your teammate.',
   full: 'That lobby already has two players.',
   server: "Can't reach the lobby server. Check your connection and try again.",
-  p2p: "Found your teammate, but couldn't connect you two directly. One of your networks is blocking it.",
   left: 'Your teammate left.',
 };
 

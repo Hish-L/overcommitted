@@ -1,16 +1,17 @@
 // Lobby server for 2-player co-op (Cloudflare Worker + one Durable Object per lobby).
-// It only introduces two browsers to each other: each opens one WebSocket, they
-// swap WebRTC connection details through it, and as soon as they're talking
-// peer-to-peer both sockets close (src/net.js). No gameplay ever comes through
-// here, so a whole session costs ~2 Worker requests and ~3 Durable Object
-// requests however many games are played in it. See README "Co-op".
+// It introduces two browsers to each other: each opens one WebSocket and they
+// swap WebRTC connection details through it. If they connect peer-to-peer both
+// sockets close (src/net.js), and the whole session costs ~2 Worker requests and
+// ~3 Durable Object requests however many games are played in it. If they can't,
+// the sockets stay open and the game is passed along here instead: 40 messages a
+// second per lobby, billed as 1 request per 20. See README "Co-op".
 import { DurableObject } from 'cloudflare:workers';
 
 const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // no 0/O or 1/I/L to misread
 const CODE = /^[A-HJ-NP-Z2-9]{5}$/;
 // browsers only: the deployed game, or a dev server on this machine / LAN
 const ORIGIN = /^(https:\/\/hish-l\.github\.io|http:\/\/(localhost|127\.0\.0\.1|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+)(:\d+)?)$/;
-const MAX_MESSAGE = 16384; // a WebRTC offer is a few KB
+const MAX_MESSAGE = 16384; // a WebRTC offer is a few KB, a game snapshot about 1 KB
 
 export default {
   async fetch(req, env) {
@@ -55,7 +56,8 @@ export class Lobby extends DurableObject {
     return new Response(null, { status: 101, webSocket: client });
   }
 
-  // everything else is WebRTC signalling: pass it to the other player untouched
+  // everything else is WebRTC signalling, or the game itself when the two players
+  // can't connect directly: pass it to the other player untouched
   webSocketMessage(ws, msg) {
     if (typeof msg !== 'string' || msg.length > MAX_MESSAGE) return;
     for (const peer of this.ctx.getWebSockets()) if (peer !== ws) peer.send(msg);

@@ -32,16 +32,17 @@ game over, **Go again** on both sides starts the next one in the same lobby.
 
 How it works:
 
-- `worker/` is a small Cloudflare Worker (one Durable Object per lobby). It only introduces the two
-  browsers: each opens one WebSocket, they swap WebRTC connection details through it, and both sockets
-  close as soon as the players are connected.
-- Everything after that (ready-up, the game, rematches) goes straight between the two browsers over a
-  WebRTC data channel. The lobby creator's game runs the rules and sends the other player a snapshot of the
-  office 20 times a second (`src/coop.js`).
-- So a session costs about 2 Worker requests and 3 Durable Object requests in total, however long it is
-  played. The free tier allows 100,000 of each per day.
-- Connections are direct (STUN only, no relay). Two players who are both behind strict NATs or a firewall
-  that blocks UDP won't be able to connect; the lobby says so.
+- `worker/` is a small Cloudflare Worker (one Durable Object per lobby). It introduces the two browsers:
+  each opens one WebSocket and they swap WebRTC connection details through it.
+- If the two can reach each other, everything after that (ready-up, the game, rematches) goes straight
+  between the browsers over a WebRTC data channel and both sockets close. The lobby creator's game runs the
+  rules and sends the other player a snapshot of the office 20 times a second (`src/coop.js`).
+- A direct session costs about 2 Worker requests and 3 Durable Object requests in total, however long it
+  is played. The free tier allows 100,000 of each per day.
+- If they can't connect directly within 4 seconds (a corporate proxy such as Zscaler, strict NATs, WebRTC
+  switched off), the lobby creator's browser falls back to the relay: the sockets stay open and the Worker
+  passes the game along (`src/net.js`). That is 40 messages a second per lobby, billed as about 7,200
+  Durable Object requests an hour, so the free tier covers roughly 14 lobby-hours of relayed play a day.
 
 ```bash
 npx wrangler@4 dev --config worker/wrangler.jsonc     # local lobby server on :8787 (npm run dev uses it)
