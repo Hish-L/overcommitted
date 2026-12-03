@@ -57,7 +57,7 @@ const pressHint = () => (device.pad ? `Press ${device.padA}` : device.touch ? 'T
 const procName = (proc) => ({ workstation: `💻 Dev Workstation (${keyHint('work')})`, meeting: '🗣️ Meeting Room', server: '🖥️ Server Rack' })[proc];
 
 // ---------------------------------------------------------------------------
-class Item {
+export class Item {
   constructor(type, scene) {
     this.scene = scene;
     this.contents = [];
@@ -164,6 +164,9 @@ export class Game {
     this.beacon.visible = false;
     scene.add(this.beacon);
 
+    this.coop = null; // 2-player co-op session (coop.js), set by main.js while one is on
+    this.acting = null; // co-op host: the teammate, while the rules run on their behalf (see as())
+    this.side = 0; // co-op: where we stand in the lift, left or right of centre
     this.hotdesk = new HotDesk(this);
     this.phil = new Phil(this);
     this.state = 'menu';
@@ -190,6 +193,7 @@ export class Game {
     this.held = null;
     this.hotdesk.reset();
     this.phil.reset();
+    this.coop?.reset();
 
     if (this.world.elevator) this.world.elevator.car.position.y = RIDE_FROM; // parked down the shaft until Check In
     const p = this.player;
@@ -247,11 +251,12 @@ export class Game {
     this.state = 'intro';
     this.introT = 0;
     const lift = this.world.elevator;
-    this.player.position.set(lift.x, RIDE_FROM, lift.z);
+    this.side = this.coop ? (this.coop.host ? -0.32 : 0.32) : 0; // co-op: shoulder to shoulder in the car
+    this.player.position.set(lift.x + this.side, RIDE_FROM, lift.z);
     this.yaw = Math.PI; // facing the lift doors
     this.pitch = 0;
     this.player.rotation.y = this.yaw;
-    this.youTag.position.set(lift.x, RIDE_FROM + 1.95, lift.z);
+    this.youTag.position.set(lift.x + this.side, RIDE_FROM + 1.95, lift.z);
     this.showBody(true);
     const v = (x, y, z) => new THREE.Vector3(x, y, z);
     // the last two points follow the climbing car and are updated every frame
@@ -288,6 +293,24 @@ export class Game {
     this.youTag.visible = v;
   }
 
+  // co-op guest: the host's game runs the rules, ours only draws them (coop.js)
+  get guest() {
+    return !!this.coop && !this.coop.host;
+  }
+
+  // co-op host: run a rule (interact, work) as the teammate. The rules read and
+  // write this.held / target / working / spraying, so theirs are swapped in.
+  as(p, fn) {
+    const keys = ['held', 'target', 'working', 'spraying'];
+    const mine = keys.map((k) => this[k]);
+    for (const k of keys) this[k] = p[k];
+    this.acting = p;
+    try { fn(); } finally {
+      keys.forEach((k, i) => { p[k] = this[k]; this[k] = mine[i]; });
+      this.acting = null;
+    }
+  }
+
   // station signs and name tags stay hidden on the menu and for the lift ride (they'd show
   // through the walls); they appear as you walk out
   get labelsOn() {
@@ -299,8 +322,11 @@ export class Game {
     return this.state === 'intro' && this.introT >= INTRO_TIME && this.introT < TURN.from;
   }
 
-  skipIntro() {
-    if (this.state === 'intro') this.introT = TITLE.end;
+  // co-op: skipping the ride skips it for both (remote = our teammate did)
+  skipIntro(remote = false) {
+    if (this.state !== 'intro') return;
+    this.introT = TITLE.end;
+    if (!remote) this.coop?.send({ t: 'skip' });
   }
 
   // the car rides up during the fly-in and on in first person (free look); then
@@ -334,7 +360,7 @@ export class Game {
     if (t >= LIFT.walk) {
       const k = Math.min(1, (t - LIFT.walk) / (LIFT.end - LIFT.walk));
       const e = smooth(k), sp = this.world.spawn;
-      this.player.position.set(lift.x + (sp.x - lift.x) * e, 0, lift.z + (sp.z - lift.z) * e);
+      this.player.position.set(lift.x + this.side + (sp.x - lift.x) * e, 0, lift.z + (sp.z - lift.z) * e);
       this.walkT += dt * 9;
       this.wobble = k < 1 ? 1 : 0;
     }
@@ -356,7 +382,7 @@ export class Game {
     this.state = 'playing';
     this.intro = null;
     this.showBody(false);
-    this.player.position.set(this.world.spawn.x, 0, this.world.spawn.z);
+    this.player.position.set(this.world.spawn.x + this.side, 0, this.world.spawn.z);
     this.world.elevator.car.position.y = 0;
     this.yaw = Math.PI;
     this.pitch = -MAX_PITCH;
@@ -364,7 +390,7 @@ export class Game {
     this.wobble = 0;
     this.ui.show('#hud', true);
     if (this.townhall) this.ui.introTimer(); // big in the middle after "SCA", then up to its corner
-    if (!this.townhall) this.ui.toast('Welcome to the Cyber Division! Leadership has a few small asks...', 'info');
+    if (!this.townhall) this.ui.toast(this.coop ? 'Welcome to the Cyber Division! Two engineers now. Leadership has doubled the asks.' : 'Welcome to the Cyber Division! Leadership has a few small asks...', 'info');
   }
 
   // Mouse look (called from main.js with pointer-lock movement deltas)
@@ -396,7 +422,13 @@ export class Game {
     if (this.townhall && this.clock >= TUNING.townhallTimeLimit) return this.endGame('townhall');
 
     this.updatePlayer(dt, input);
+    this.coop?.work(dt); // co-op host: the teammate's hold-to-work
     this.updateStations(dt);
+    if (this.guest) { // the host's snapshots are the office; we only keep the bodies moving between them
+      this.hotdesk.puppetStep(dt);
+      this.phil.update(dt);
+      return;
+    }
     this.hotdesk.update(dt);
     this.updateNineAm(dt);
     this.phil.update(dt);
@@ -494,6 +526,7 @@ export class Game {
 
     this.working = false;
     this.spraying = null;
+    this.wantWork = false; // co-op guest: holding the work key (the host does the work)
     // town hall demo: Space is the only action key, so holding it works too
     if (input.down('KeyE') || input.down('KeyL') || (this.mode === 'townhall' && input.down('Space'))) this.work(dt);
 
@@ -507,6 +540,7 @@ export class Game {
     // shove you aside first; the walls below then keep you out of the furniture
     const walkers = this.hotdesk.walkers().map((b) => b.mesh);
     if (this.phil.mesh.parent) walkers.push(this.phil.mesh);
+    if (this.coop) walkers.push(this.coop.peer.mesh);
     for (const m of walkers) {
       const dx = pos.x - m.position.x, dz = pos.z - m.position.z;
       const min = PLAYER_R + WALKER_R, d2 = dx * dx + dz * dz;
@@ -576,23 +610,23 @@ export class Game {
     return best;
   }
 
-  animatePlayer(dt, moving) {
-    const ud = this.player.userData;
-    if (moving) this.walkT += dt * 12;
+  // a: whose body it is (us, or the co-op teammate's avatar: same fields)
+  animatePlayer(dt, moving, a = this, ud = this.player.userData) {
+    if (moving) a.walkT += dt * 12;
     // waddle: ease in/out so starting and stopping don't snap
-    this.wobble += ((moving ? 1 : 0) - this.wobble) * Math.min(1, dt * 10);
-    const w = this.wobble, s = Math.sin(this.walkT), bounce = Math.cos(this.walkT * 2);
+    a.wobble += ((moving ? 1 : 0) - a.wobble) * Math.min(1, dt * 10);
+    const w = a.wobble, s = Math.sin(a.walkT), bounce = Math.cos(a.walkT * 2);
     const swing = s * 0.75 * w;
     ud.legL.rotation.x = swing;
     ud.legR.rotation.x = -swing;
     ud.body.position.y = Math.abs(s) * 0.08 * w;
     ud.body.rotation.x = 0.12 * w; // eager forward lean
     ud.body.scale.set(1 - bounce * 0.035 * w, 1 + bounce * 0.07 * w, 1 - bounce * 0.035 * w); // squash & stretch
-    if (this.held) {
+    if (a.held) {
       ud.armL.rotation.x = ud.armR.rotation.x = -1.3;
-    } else if (this.spraying) {
+    } else if (a.spraying) {
       ud.armL.rotation.x = ud.armR.rotation.x = -1.15 + Math.sin(this.time * 40) * 0.03;
-    } else if (this.working) {
+    } else if (a.working) {
       ud.armL.rotation.x = -1.0 + Math.sin(this.time * 30) * 0.25;
       ud.armR.rotation.x = -1.0 - Math.sin(this.time * 30) * 0.25;
     } else {
@@ -623,6 +657,7 @@ export class Game {
   // -------------------------------------------------------------------------
   hold(item) {
     this.held = item;
+    if (this.acting) return; // the teammate's: coop.js puts it in their avatar's hands
     this.view.scene.add(item.mesh);
     item.mesh.scale.setScalar(0.7);
     this.animateHeld(0, false);
@@ -630,7 +665,7 @@ export class Game {
   takeHeld() {
     const it = this.held;
     this.held = null;
-    if (it) this.view.scene.remove(it.mesh);
+    it?.mesh.removeFromParent();
     return it;
   }
   placeOn(st, item) {
@@ -686,6 +721,7 @@ export class Game {
 
   interact() {
     const st = this.target;
+    if (this.guest && st) return this.coop.act(st); // the host's game decides what happens
     if (st?.takenBy) {
       this.ui.float(st.slot, '🪑 Taken. Hot-desking is first come, first served.', 'bad');
       sfx.wrong();
@@ -839,6 +875,13 @@ export class Game {
   work(dt) {
     const st = this.target;
     if (!st || st.takenBy) return;
+    if (this.guest) {
+      // the host's game does the actual work (coop.work); we just strike the pose
+      this.wantWork = true;
+      this.working = this.canWork(st);
+      this.spraying = this.working && st.fire ? st : null;
+      return;
+    }
     if (st.fire) {
       if (this.held?.type !== 'playbook' && this.mode !== 'townhall') {
         if (Math.random() < dt * 2) this.ui.float(st.slot, 'Need the 🧯 Incident Response Playbook!', 'bad');
@@ -856,7 +899,7 @@ export class Game {
       if (st.extT >= TUNING.extinguishTime) {
         const at = this.fireCentre(st);
         smokeBurst(this.spray, at.set(st.slot.x, at.y, st.slot.z));
-        this.extLinger = 1.6; // hold the shot on the smoke clearing
+        if (!this.acting) this.extLinger = 1.6; // hold the shot on the smoke clearing
         // town hall: the first fire looks out... then relights 6s later (see updateReignite)
         if (this.townhall && !this.reignited) {
           this.reignited = true;
@@ -905,6 +948,13 @@ export class Game {
     }
   }
 
+  // Would holding the work key do anything at this station right now?
+  canWork(st) {
+    return !!(st && !st.takenBy && (st.fire
+      ? this.held?.type === 'playbook' || (this.mode === 'townhall' && this.hasExt)
+      : st.chore ? true : st.kind === 'workstation' && st.item && PROCESS.workstation[st.item.type]));
+  }
+
   // What the touch buttons should offer right now (display only; mirrors the
   // rules in interact() and work())
   touchContext() {
@@ -932,14 +982,12 @@ export class Game {
       else if (held && !st.item) [icon, label] = ['📥', 'Place'];
       else if (folderish) [icon, label] = ['📥', 'Add'];
     }
-    const workable = st && !st.takenBy && (st.fire
-      ? held?.type === 'playbook' || (this.mode === 'townhall' && this.hasExt)
-      : st.chore ? true : st.kind === 'workstation' && st.item && PROCESS.workstation[st.item.type]);
+    const workable = this.canWork(st);
     return {
       icon: icon ?? '✋',
       label: icon ? label : held ? 'Place' : 'Grab',
       can: !!icon,
-      canWork: !!workable,
+      canWork: workable,
       workProgress: workable ? clamp(st.fire ? st.extT / TUNING.extinguishTime : st.chore ? st.chore.t / CHORES[st.chore.kind].time : st.progress, 0, 1) : 0,
       dashCooldown: clamp(this.dashCd / TUNING.dashCooldown, 0, 1),
     };
@@ -991,6 +1039,7 @@ export class Game {
   // STATIONS
   // -------------------------------------------------------------------------
   updateStations(dt) {
+    const sim = !this.guest; // co-op guest: timers still tick (smooth bars between snapshots) but nothing happens until the host says so
     this.hudBar = null; // progress of the station you're facing, drawn in the HUD (ui.js)
     this.confidence -= TUNING.choreDrain * this.chores.list.length * dt;
     const chore = this.target?.chore;
@@ -1002,7 +1051,7 @@ export class Game {
       if (st.fire) {
         st.fireT += dt;
         this.confidence -= TUNING.fireDrain * dt;
-        if (st.fireT >= TUNING.fireSpreadTime && !this.townhall) {
+        if (st.fireT >= TUNING.fireSpreadTime && !this.townhall && sim) {
           st.fireT = 0;
           this.spreadFire(st);
         }
@@ -1014,11 +1063,11 @@ export class Game {
           st.progress += dt / st.def.time;
           bar = { p: st.progress, color: 0x33dd66 };
           st.chatterT -= dt;
-          if (st.chatterT <= 0 && st.npc) {
+          if (st.chatterT <= 0 && st.npc && sim) {
             st.chatterT = 2.5 + Math.random() * 2;
             this.npcSay(st, pick(st.def.lines));
           }
-          if (st.progress >= 1) {
+          if (st.progress >= 1 && sim) {
             st.item.setType(result);
             st.done = true;
             st.overT = 0;
@@ -1029,7 +1078,7 @@ export class Game {
           st.overT += dt;
           const p = st.overT / st.def.overrun;
           if (p > 0.35) bar = { p, color: Math.sin(this.time * 14) > 0 ? 0xff3333 : 0xffaa00, warn: true };
-          if (st.overT >= st.def.overrun) this.ruin(st);
+          if (st.overT >= st.def.overrun && sim) this.ruin(st);
         }
       } else if (st.kind === 'workstation' && st.item && st.progress > 0) {
         bar = { p: st.progress, color: 0x33dd66 };
@@ -1046,7 +1095,8 @@ export class Game {
       } else st.barBg.visible = st.barFg.visible = false;
 
       if (st.key === 'W') {
-        const busy = this.working && this.target === st;
+        const mate = this.coop?.peer;
+        const busy = (this.working && this.target === st) || (mate?.working && mate.target === st);
         st.model.userData.screen.material.color.setHex(st.fire ? 0x661100 : st.takenBy ? 0x1d5fa8 : busy ? (Math.sin(this.time * 20) > 0 ? 0x22ff88 : 0x118844) : st.item ? 0x0d5a3c : 0x0a3d2a);
       }
     }
@@ -1554,6 +1604,7 @@ export class Game {
     this.beacon.visible = false;
     if (this.mode === 'townhall') sfx.fanfare();
     else sfx.gameover();
+    this.coop?.over(reason);
     this.ui.showGameOver(this);
   }
 

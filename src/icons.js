@@ -271,6 +271,10 @@ const SVG = {
      <path d="M32 8.5L51 15V30C51 42 42 50.5 32 55.5C22 50.5 13 42 13 30V15Z" fill="url(#b)"/>
      <path d="M32 8.5V55.5C42 50.5 51 42 51 30V15Z" fill="#000" opacity=".12"/>
      <path d="M17 18L29 13.5" stroke="#fff" stroke-width="3.5" stroke-linecap="round" opacity=".6"/>`],
+  '👥': [lin('a', BLU) + lin('b', ['#c9d6f5', 0, '#6f86c4']),
+    `<circle cx="43" cy="19" r="10" fill="url(#b)"/><path d="M25 53C25 40 32 33 43 33S61 40 61 53Z" fill="url(#b)"/>
+     <circle cx="24" cy="24" r="12" fill="url(#a)"/><path d="M3 58C3 44 11 39 24 39S45 44 45 58Z" fill="url(#a)"/>
+     ${gloss(20, 19, 5, 3, -30, 0.4)}`],
   '🎤': [rad('m', MTL, 0.35, 0.3) + lin('h', DRK, 1, 0),
     `<g transform="translate(-9 -6) scale(1.28) rotate(-28 32 32)"><path d="M26 30H38L36 59A2 2 0 0 1 34 61H30A2 2 0 0 1 28 59Z" fill="url(#h)"/>
      <rect x="24" y="28" width="16" height="5" rx="2" fill="${MTL[2]}"/>

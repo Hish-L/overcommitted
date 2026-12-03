@@ -65,6 +65,10 @@ export function labelSprite(text, height = 0.32, bg = '#1d2533', fg = '#ffffff')
   labels.push(o);
   return o;
 }
+export function removeLabel(o) {
+  labels.splice(labels.indexOf(o), 1);
+  o.userData.el?.remove();
+}
 
 // ---------------------------------------------------------------------------
 // People
@@ -449,9 +453,9 @@ export function seatPerson(p) {
   return p;
 }
 
-export function makePlayer() {
+export function makePlayer(shirt = 0xf4f4f2) {
   // standard corporate: white shirt, red tie, charcoal suit trousers, black shoes
-  const p = makePerson({ shirt: 0xf4f4f2, pants: 0x3a4556, skin: 0xf1c27d, hair: 0x2b1b0e, scale: 1.15 });
+  const p = makePerson({ shirt, pants: 0x3a4556, skin: 0xf1c27d, hair: 0x2b1b0e, scale: 1.15 });
   const { body, legL, legR } = p.userData;
   const tie = box(0.05, 0.24, 0.015, 0xb3202a);
   tie.position.set(0, 0.67, 0.21);

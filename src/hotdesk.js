@@ -23,6 +23,7 @@ const BREAK_LINES = ['Bathroom break.', 'Back in five.', "Don't touch my desk.",
 const WALKING = new Set(['walk', 'leave', 'break', 'return']);
 const pick = (a) => a[(Math.random() * a.length) | 0];
 const rand = (a, b) => a + Math.random() * (b - a);
+let nextId = 1; // co-op: how the two players' games agree on who is who
 
 export class HotDesk {
   constructor(game) {
@@ -179,12 +180,14 @@ export class HotDesk {
     }
     const p = this.game.player.position;
     const pt = this.world.tileAt(p.x, p.z);
-    return seen.has(`${pt.c},${pt.r}`);
+    const mate = this.game.coop?.peer.mesh.position; // co-op: don't wall the teammate in either
+    const mt = mate && this.world.tileAt(mate.x, mate.z);
+    return seen.has(`${pt.c},${pt.r}`) && (!mt || seen.has(`${mt.c},${mt.r}`));
   }
 
   usable(desk) {
     const g = this.game;
-    return !desk.takenBy && !desk.item && !desk.fire && g.target !== desk;
+    return !desk.takenBy && !desk.item && !desk.fire && g.target !== desk && g.coop?.peer.target !== desk;
   }
 
   chooseDesk(bot) {
@@ -227,10 +230,10 @@ export class HotDesk {
   // fromCar: step out of the lift car behind the glass door (town hall 9am)
   spawn(fromCar = false) {
     const lift = this.world.lift, car = this.world.elevator;
-    const bot = { tile: { ...lift.tile }, state: 'walk', walkT: Math.random() * 6 };
+    const bot = { id: nextId++, tile: { ...lift.tile }, state: 'walk', walkT: Math.random() * 6, shirt: pick(SHIRTS), tie: Math.random() < 0.3 };
     const choice = this.chooseDesk(bot);
     if (!choice) return false;
-    bot.mesh = makePerson({ shirt: pick(SHIRTS), tie: Math.random() < 0.3 });
+    bot.mesh = makePerson(bot);
     bot.mesh.position.set(lift.x, 0, lift.z);
     bot.mesh.rotation.y = Math.PI; // facing into the office
     this.game.scene.add(bot.mesh);
@@ -302,14 +305,7 @@ export class HotDesk {
         m.position.z += (dz / d) * step;
         turnToward(m, Math.atan2(dx, dz), dt);
       }
-      bot.walkT += dt * 11;
-      const ud = m.userData;
-      const s = Math.sin(bot.walkT) * 0.6;
-      ud.legL.rotation.x = s;
-      ud.legR.rotation.x = -s;
-      ud.armL.rotation.x = -s * 0.7;
-      ud.armR.rotation.x = s * 0.7;
-      ud.body.position.y = Math.abs(Math.sin(bot.walkT)) * 0.04;
+      stride(bot, dt);
     } else if (bot.state === 'sitting') {
       bot.t += dt / 0.45;
       const k = Math.min(1, bot.t);
@@ -379,7 +375,52 @@ export class HotDesk {
     bot.mesh.position.set(bot.seat.x, 0.15, bot.seat.z);
     bot.mesh.rotation.y = bot.seatRot;
     bot.state = 'seated';
-    if (announce && Math.random() < 0.5) this.game.ui.bubble(bot.mesh, pick(LINES));
+    if (announce && !this.game.guest && Math.random() < 0.5) this.game.ui.bubble(bot.mesh, pick(LINES));
+  }
+
+  // ---------------------------------------------------------------------------
+  // Co-op guest: the host's game decides who comes in and where they sit. Its
+  // snapshots carry [id, x, z, turn, state, desk, shirt, tie] per person
+  // (coop.js) and we just move the bodies.
+  // ---------------------------------------------------------------------------
+  puppets(list) {
+    const seen = new Set();
+    for (const [id, x, z, ry, state, desk, shirt, tie] of list) {
+      seen.add(id);
+      let b = this.bots.find((o) => o.id === id);
+      if (!b) {
+        b = { id, state: 'walk', walkT: 0, mesh: makePerson({ shirt, tie }) };
+        b.mesh.position.set(x, 0, z);
+        b.mesh.rotation.y = ry;
+        this.game.scene.add(b.mesh);
+        this.bots.push(b);
+        this.doorHold = 1.4;
+      }
+      b.to = { x, z, ry };
+      b.desk = this.world.stations[desk];
+      if (state === 'sitting' || state === 'seated') b.desk.takenBy = b;
+      if (state === 'seated' && b.state !== 'seated') {
+        this.sitDown(b);
+        this.seat(b, false);
+      }
+      b.state = state;
+    }
+    for (const b of this.bots.filter((o) => !seen.has(o.id))) {
+      this.game.scene.remove(b.mesh);
+      this.bots.splice(this.bots.indexOf(b), 1);
+    }
+  }
+
+  puppetStep(dt) {
+    for (const b of this.bots) {
+      if (b.state === 'seated' || !b.to) continue;
+      const m = b.mesh, k = Math.min(1, dt * 12);
+      m.position.x += (b.to.x - m.position.x) * k;
+      m.position.z += (b.to.z - m.position.z) * k;
+      turnToward(m, b.to.ry, dt);
+      stride(b, dt);
+    }
+    this.animateDoors(dt);
   }
 
   animateDoors(dt) {
@@ -387,7 +428,8 @@ export class HotDesk {
     this.carHold -= dt;
     // automatic door: also opens when the player walks up to it
     const { lift } = this.world, p = this.game.player.position;
-    const near = Math.hypot(p.x - lift.x, p.z - lift.z) < 1.5;
+    const mate = this.game.coop?.peer.mesh.position;
+    const near = Math.hypot(p.x - lift.x, p.z - lift.z) < 1.5 || (mate && Math.hypot(mate.x - lift.x, mate.z - lift.z) < 1.5);
     const target = this.doorHold > 0 || near ? 1 : 0;
     this.doorOpen += (target - this.doorOpen) * Math.min(1, dt * 6);
     for (const d of lift.doors) d.position.x = d.userData.x + this.doorOpen * d.userData.slide;
@@ -401,6 +443,18 @@ function standPerson(p) {
     leg.rotation.x = 0;
     leg.position.set(leg.position.x, 0.18, 0);
   }
+}
+
+// one frame of the walk cycle
+function stride(bot, dt) {
+  bot.walkT += dt * 11;
+  const ud = bot.mesh.userData;
+  const s = Math.sin(bot.walkT) * 0.6;
+  ud.legL.rotation.x = s;
+  ud.legR.rotation.x = -s;
+  ud.armL.rotation.x = -s * 0.7;
+  ud.armR.rotation.x = s * 0.7;
+  ud.body.position.y = Math.abs(Math.sin(bot.walkT)) * 0.04;
 }
 
 function turnToward(m, target, dt) {

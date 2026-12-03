@@ -122,14 +122,17 @@ export class Chores {
       const st = { shred: this.shredder, meeting: this.meeting, training: this.world.tv }[kind];
       if (st && !st.chore && !st.fire) targets = [st];
     }
-    for (const st of targets) {
-      const tag = emojiSprite(CHORES[kind].emoji, 0.4);
-      tag.position.set(st.x, CHORES[kind].tagY ?? (kind === 'water' ? 1.95 : 1.55), st.z);
-      this.scene.add(tag);
-      st.chore = { kind, t: 0, age: 0, tag };
-      this.list.push(st);
-    }
+    for (const st of targets) this.begin(st, kind);
     return targets.length > 0;
+  }
+
+  // put a chore on this station (start() picks which; a co-op guest is told by the host)
+  begin(st, kind) {
+    const tag = emojiSprite(CHORES[kind].emoji, 0.4);
+    tag.position.set(st.x, CHORES[kind].tagY ?? (kind === 'water' ? 1.95 : 1.55), st.z);
+    this.scene.add(tag);
+    st.chore = { kind, t: 0, age: 0, tag };
+    this.list.push(st);
   }
 
   // hold-to-work on a chore; true once it's finished
@@ -137,10 +140,16 @@ export class Chores {
     const c = st.chore;
     c.t += dt;
     if (c.t < CHORES[c.kind].time) return false;
-    this.finish(st);
-    if (c.kind === 'water') st.pop = 1;
-    else if (c.kind === 'shred') for (let i = 0; i < 30; i++) this.emitStrip(st, 1.6);
+    this.complete(st);
     return true;
+  }
+
+  // done: clear it, with the little payoff (plants perk up, a burst of paper strips)
+  complete(st) {
+    const { kind } = st.chore;
+    this.finish(st);
+    if (kind === 'water') st.pop = 1;
+    else if (kind === 'shred') for (let i = 0; i < 30; i++) this.emitStrip(st, 1.6);
   }
 
   finish(st) {

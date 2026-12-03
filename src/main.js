@@ -10,6 +10,8 @@ import { MenuHeroes } from './menuHeroes.js';
 import { device, setPad } from './device.js';
 import { TouchControls } from './touch.js';
 import { iconifyDOM } from './icons.js';
+import { connect } from './net.js';
+import { Coop } from './coop.js';
 
 iconifyDOM(); // every emoji in the page becomes one of our SVG icons (icons.js)
 
@@ -82,6 +84,7 @@ const down = new Set();
 const pressed = new Set();
 const BLOCK = new Set(['Space', 'Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
 window.addEventListener('keydown', (e) => {
+  if (e.target.tagName === 'INPUT') return; // typing a lobby code, not playing
   if (BLOCK.has(e.code)) e.preventDefault();
   if (!e.repeat) pressed.add(e.code);
   down.add(e.code);
@@ -145,9 +148,13 @@ const $ = (s) => document.querySelector(s);
 let mode = 'normal';
 function startGame(m = mode) {
   mode = m;
+  ready.me = ready.mate = false;
+  renderLobby();
+  document.activeElement?.blur(); // or Enter / Space in the game would press the button we just clicked
   sfx.unlock();
   goFullscreen();
   ui.clearWorldText();
+  ui.show('#lobby', false);
   ui.show('#menu', false);
   ui.show('#gameover', false);
   ui.show('#pause', false);
@@ -156,9 +163,16 @@ function startGame(m = mode) {
   game.start(mode);
   lockPointer();
 }
-function setPaused(p) {
+// co-op: a pause stops the office for both players (remote = our teammate's doing)
+function setPaused(p, remote = false) {
+  const was = game.state;
   if (game.state === 'playing' && p) game.state = 'paused';
   else if (game.state === 'paused' && !p) game.state = 'playing';
+  if (game.state !== was) {
+    if (!remote) conn?.send({ t: 'pause', p });
+    else if (!p) ui.show('#guide', false);
+    $('#pause p').textContent = remote ? 'Your teammate called this one. The backlog waits for both of you.' : 'Your calendar shows 6 meetings during this break.';
+  }
   ui.show('#pause', game.state === 'paused' && $('#guide').classList.contains('hidden'));
   if (game.state === 'playing') lockPointer();
   else unlockPointer();
@@ -167,8 +181,10 @@ function toggleGuide() {
   const open = $('#guide').classList.contains('hidden');
   ui.show('#guide', open);
   if (game.state === 'playing' || game.state === 'paused') {
+    const was = game.state;
     if (open) { game.state = 'paused'; ui.show('#pause', false); }
     else game.state = 'playing';
+    if (game.state !== was) conn?.send({ t: 'pause', p: open });
   }
   if (game.state === 'playing') lockPointer();
   else unlockPointer();
@@ -176,7 +192,7 @@ function toggleGuide() {
 
 $('#btn-start').onclick = () => startGame('normal');
 $('#btn-townhall').onclick = () => startGame('townhall');
-$('#btn-restart').onclick = () => startGame(); // same mode again
+$('#btn-restart').onclick = () => again(); // same mode again
 $('#btn-resume').onclick = () => {
   goFullscreen();
   setPaused(false);
@@ -187,14 +203,147 @@ function toggleMute() {
   $('#btn-mute').textContent = sfx.muted ? '🔇 Sound off' : '🔊 Sound on';
 }
 $('#btn-mute').onclick = toggleMute;
-$('#btn-quit').onclick = () => {
+function quitToMenu() {
+  leaveCoop();
   game.state = 'menu';
   unlockPointer();
   ui.clearWorldText();
-  ui.show('#pause', false);
-  ui.show('#hud', false);
+  for (const id of ['#pause', '#guide', '#gameover', '#hud']) ui.show(id, false);
   ui.show('#menu', true);
+}
+$('#btn-quit').onclick = quitToMenu;
+$('#btn-leave').onclick = quitToMenu;
+
+// ------------------------------------------------------------- co-op --
+// One player creates a lobby and gets a 5-character code, the other types it in.
+// Once they're connected (net.js) both press Go and ride the lift up together;
+// after a game over the same two buttons start the next one.
+let conn = null; // the connection: being set up, or live
+let coop = null; // the game session on top of it, once both players are connected
+let code = null, linking = false;
+const ready = { me: false, mate: false };
+const WHY = {
+  notfound: 'No lobby with that code. Check it with your teammate.',
+  full: 'That lobby already has two players.',
+  server: "Can't reach the lobby server. Check your connection and try again.",
+  p2p: "Found your teammate, but couldn't connect you two directly. One of your networks is blocking it.",
+  left: 'Your teammate left.',
 };
+
+function renderLobby() {
+  const room = !!conn;
+  ui.show('#lobby-pick', !room);
+  ui.show('#lobby-room', room);
+  $('#lobby-code').innerHTML = [...(code ?? '·····')].map((ch) => `<kbd class="cap">${ch}</kbd>`).join('');
+  const seat = (id, here, text, on) => {
+    $(id).classList.toggle('empty', !here);
+    $(id).classList.toggle('ready', on);
+    $(`${id} span`).textContent = text;
+  };
+  seat('#seat-me', true, ready.me ? '✔ Ready' : 'Not ready', ready.me);
+  seat('#seat-mate', !!coop, coop ? (ready.mate ? '✔ Ready' : 'Not ready') : linking ? 'Connecting…' : 'Not here yet', ready.mate);
+  $('#btn-lobby-back').textContent = room ? 'Leave lobby' : 'Back';
+  $('#btn-go').disabled = !coop;
+  $('#btn-go').textContent = ready.me ? 'Wait, not yet' : 'Go ▶';
+  $('#btn-go').classList.toggle('primary', !ready.me);
+  if (room) say(coop ? (ready.me ? 'Waiting for your teammate to press Go…' : ready.mate ? 'Your teammate is ready. Press Go!' : "You're connected! Press Go when you're both ready.")
+    : linking ? 'Teammate found. Connecting…'
+    : !code ? 'Opening a lobby…'
+    : conn.host ? 'Send this code to your teammate. They pick Co-op, then type it in.' : 'Joining…');
+  // game over: the same ready-up, on the restart button
+  $('#btn-restart').textContent = !coop ? 'Try again next quarter ↻' : ready.me ? '✔ Ready. Waiting for your teammate…' : 'Go again ↻';
+  $('#go-mate').textContent = coop && ready.mate && !ready.me ? 'Your teammate wants to go again!' : '';
+  ui.show('#btn-leave', !!coop);
+}
+function say(text, bad = false) {
+  $('#lobby-msg').textContent = text;
+  $('#lobby-msg').classList.toggle('bad', bad);
+}
+
+function openLobby(join = null) {
+  code = join;
+  linking = false;
+  conn = connect(join, {
+    code: (c) => { code = c; renderLobby(); },
+    found: (yes) => { linking = yes; renderLobby(); },
+    open: () => {
+      linking = false;
+      if (!conn.host) return; // the guest waits for the host's office layout first
+      coop = new Coop(game, conn);
+      conn.send({ t: 'hello', layout: world.layout() });
+      renderLobby();
+    },
+    message: (m) => {
+      if (m.t === 'hello') {
+        game.reset(); // clear the desks before they're rebuilt
+        world.setLayout(m.layout);
+        coop = new Coop(game, conn);
+      } else if (m.t === 'ready') ready.mate = !!m.on;
+      else if (m.t === 'start') return startGame('normal');
+      else if (m.t === 'pause') return setPaused(!!m.p, true);
+      else coop?.receive(m);
+      if (m.t === 'over') { ui.show('#pause', false); ui.show('#guide', false); }
+      if (m.t === 'hello' || m.t === 'ready') bothReady();
+    },
+    close: (why) => why !== 'quit' && leaveCoop(WHY[why]), // 'quit' is us hanging up
+  });
+  renderLobby();
+}
+function setReady(on) {
+  if (game.state !== 'menu' && game.state !== 'over') return; // only between games
+  ready.me = on;
+  conn.send({ t: 'ready', on });
+  bothReady();
+}
+function bothReady() {
+  renderLobby();
+  if (!conn.host || !ready.me || !ready.mate) return;
+  conn.send({ t: 'start' });
+  startGame('normal');
+}
+// hang up. With a reason (they left, couldn't connect) it goes back to the lobby screen to say so.
+function leaveCoop(reason) {
+  coop?.dispose();
+  conn?.close();
+  conn = coop = code = null;
+  linking = ready.me = ready.mate = false;
+  renderLobby();
+  if (!reason) return;
+  if (game.state !== 'menu') quitToMenu();
+  ui.show('#lobby', true);
+  say(reason, true);
+}
+const again = () => (coop ? setReady(!ready.me) : startGame());
+const lobbyOpen = () => !$('#lobby').classList.contains('hidden');
+
+$('#btn-coop').onclick = () => {
+  sfx.unlock();
+  say('');
+  ui.show('#lobby', true);
+  if (!device.touch) $('#join-code').focus();
+};
+$('#btn-host').onclick = () => openLobby();
+$('#join-code').oninput = (e) => {
+  e.target.value = e.target.value.toUpperCase().replace(/[^A-HJ-NP-Z2-9]/g, ''); // the letters a code can have
+  if (e.target.value.length === 5) $('#join-form').requestSubmit(); // no need to press Join
+};
+$('#join-form').onsubmit = (e) => {
+  e.preventDefault();
+  const typed = $('#join-code').value;
+  if (typed.length !== 5) return say('The code is 5 characters.', true);
+  $('#join-code').value = '';
+  $('#join-code').blur();
+  openLobby(typed);
+};
+$('#lobby-code').onclick = () => {
+  if (code) navigator.clipboard?.writeText(code).then(() => say('Code copied. Send it to your teammate.'), () => {});
+};
+$('#btn-go').onclick = () => setReady(!ready.me);
+$('#btn-lobby-back').onclick = () => {
+  if (conn) return leaveCoop(), say(''); // out of the lobby, back to create / join
+  ui.show('#lobby', false);
+};
+renderLobby();
 for (const b of document.querySelectorAll('.btn-guide')) b.onclick = toggleGuide;
 $('#btn-guide-close').onclick = toggleGuide;
 
@@ -211,7 +360,7 @@ function frame(now) {
 
   pollPad(dt);
   // controller on the menus: A/✕ = Check In (or play again), Y/△ = Town hall demo
-  if (device.pad && (game.state === 'menu' || game.state === 'over')) {
+  if (device.pad && (game.state === 'menu' || game.state === 'over') && !lobbyOpen()) {
     if (pressed.has('Space') && !(game.state === 'over' && mode === 'townhall')) pressed.add('Enter');
     if (pressed.has('KeyY') && game.state === 'menu') startGame('townhall');
   }
@@ -223,12 +372,15 @@ function frame(now) {
   }
   if (pressed.has('KeyM')) toggleMute();
   if (device.touch && portrait.matches) setPaused(true);
-  if (pressed.has('Enter') && (game.state === 'menu' || game.state === 'over')) startGame(game.state === 'menu' ? 'normal' : mode);
+  if (pressed.has('Enter') && game.state === 'over' && document.activeElement?.tagName !== 'BUTTON') again(); // (a focused button takes Enter as a click)
+  else if (pressed.has('Enter') && game.state === 'menu' && !lobbyOpen()) startGame('normal');
   else if (game.state === 'intro' && (pressed.has('Enter') || pressed.has('Space'))) game.skipIntro();
 
   city.update(performance.now() / 1000);
   touch.update(game, device.touch && !game.cinematic && (game.state === 'playing' || game.state === 'intro'));
   game.update(dt, input);
+  coop?.update(dt);
+  document.body.classList.toggle('need-click', !!coop && game.state === 'playing' && !locked() && !device.touch && !device.pad);
   if (game.state !== 'menu') ui.render(game, game.state === 'playing' ? dt : 0);
   if (game.state === 'over') unlockPointer();
   renderer.render(scene, camera);

@@ -524,11 +524,10 @@ body #title-card.big {
   top: 42%; font-size: clamp(110px, 26vw, 380px);
   transition: opacity .5s, transform .5s cubic-bezier(.2,1.6,.4,1);
 }
-/* main menu buttons: Check In across the top, the other two side by side below
+/* main menu buttons: the two ways to play on top (solo, co-op), the extras below
    (stacked when the card is too narrow for that) */
 #menu .buttons { display: grid; grid-template-columns: 1fr 1fr; }
 #menu .buttons button { padding-inline: 8px; white-space: nowrap; min-height: 46px; }
-#menu .buttons .primary { grid-column: 1 / -1; }
 @container (max-width: 305px) { #menu .buttons { grid-template-columns: 1fr; gap: 8px; } }
 /* town hall demo on touch: a single action button */
 body.townhall #tb-work, body.townhall #tb-dash { display: none; }
@@ -663,3 +662,75 @@ button.primary:active { box-shadow: 0 2px 0 #0d4a2c; }
 }
 /* station name signs in the world */
 .label { font-weight: 900; box-shadow: 0 .14em 0 rgba(0,0,0,.35); }
+
+/* ---------------------------------------------------------------------------
+   Co-op lobby: the code as five keycaps, the two players as tickets (blue when
+   they're in, green when they've pressed Go), same rims and stacked edges as
+   everything else.
+   ------------------------------------------------------------------------- */
+button.blue { background: #3a7bd5; border-color: #8fb8ff; box-shadow: 0 4px 0 #1b3f75, 0 7px 0 #0f2547; }
+button.blue:active { box-shadow: 0 2px 0 #0f2547; }
+button:disabled { opacity: .45; cursor: default; transform: none; }
+#lobby .card { width: min(520px, 94vw); }
+.lobby-lead { color: #d7deec; font-size: 16px; line-height: 1.45; margin: 0 0 18px; }
+#lobby-pick { display: grid; gap: 12px; justify-items: center; }
+#btn-host, #btn-go { font-size: 20px; padding: 12px 34px; }
+.lobby-or, .lobby-label { font-size: 12px; font-weight: 1000; letter-spacing: .14em; text-transform: uppercase; color: #f7c74c; }
+.lobby-or { display: flex; align-items: center; gap: 12px; width: 100%; color: #9aa6bf; }
+.lobby-or::before, .lobby-or::after { content: ''; flex: 1; height: 3px; border-radius: 2px; background: #3c4863; }
+#join-form { display: flex; gap: 10px; justify-content: center; align-items: stretch; }
+#join-code {
+  width: 7.2em; padding: 8px 0 8px .32em; font: inherit; font-size: 26px; font-weight: 1000; letter-spacing: .32em; text-align: center; text-transform: uppercase;
+  color: #fff9df; background: #141a27; border: 3px solid #56658a; border-radius: 12px; outline: none;
+  box-shadow: inset 0 4px 0 #0a0e17; user-select: text; -webkit-user-select: text;
+}
+#join-code::placeholder { color: #46557a; }
+#join-code:focus { border-color: #ffcf33; }
+/* the code: click to copy */
+#lobby-code {
+  display: flex; gap: clamp(4px, 1.4vw, 9px); justify-content: center; width: 100%; margin: 8px 0 20px; padding: 6px 0 12px;
+  background: none; border: 0; box-shadow: none; font-size: clamp(30px, 8vw, 46px);
+}
+#lobby-code:active { transform: none; box-shadow: none; }
+#lobby-code kbd.cap { margin: 0; min-width: 1.45em; }
+#lobby-code kbd.cap:nth-child(2) { animation-delay: .12s; }
+#lobby-code kbd.cap:nth-child(3) { animation-delay: .24s; }
+#lobby-code kbd.cap:nth-child(4) { animation-delay: .36s; }
+#lobby-code kbd.cap:nth-child(5) { animation-delay: .48s; }
+.seats { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 22px; }
+.seat {
+  --edge: 0 4px 0 #3a7bd5, 0 7px 0 #1b3f75;
+  display: flex; align-items: center; gap: 10px; padding: 9px 12px; text-align: left; color: #fff9df;
+  background: linear-gradient(180deg, #344152 0%, #182230 100%); border: 3px solid #fff0bd; border-radius: 14px;
+  box-shadow: var(--edge); transition: background .2s, border-color .2s, box-shadow .2s, opacity .2s;
+}
+.seat:first-child { rotate: -1deg; }
+.seat:last-child { rotate: .8deg; }
+.seat b { display: block; font-size: 11px; font-weight: 1000; letter-spacing: .14em; text-transform: uppercase; color: #f7c74c; }
+.seat span { font-weight: 900; font-size: 16px; text-shadow: 0 2px 0 #0a1018; }
+/* a little bust in the player's shirt colour (white for you, blue for them, like in the office) */
+.seat i { flex: none; width: 34px; height: 34px; border-radius: 50%; border: 3px solid #fff0bd;
+  background: radial-gradient(circle at 50% 36%, #f1c27d 0 27%, #0000 28%), radial-gradient(circle at 50% 108%, var(--shirt) 0 46%, #0000 47%), #46557a; }
+.seat .you { --shirt: #f4f4f2; }
+.seat .mate { --shirt: #8fb8ff; }
+.seat.empty { border-style: dashed; border-color: #56658a; --edge: 0 4px 0 #262e40, 0 7px 0 #141a27; opacity: .75; }
+.seat.empty i { opacity: .35; }
+.seat.ready { background: linear-gradient(180deg, #2f8a55 0%, #164a2d 100%); border-color: #c9ffd9; --edge: 0 4px 0 #2bb673, 0 7px 0 #0f4a2a; }
+.seat.ready b { color: #c9ffd9; }
+#lobby-msg, #go-mate { min-height: 1.4em; margin: 16px 0 0; font-weight: 800; color: #9fc2ff; }
+#lobby-msg.bad { color: #ff8f8f; }
+#go-mate:empty { display: none; }
+/* co-op starts without a click, so the browser may not have handed us the mouse yet */
+#click-hint {
+  display: none; position: absolute; left: 50%; top: 68%; transform: translateX(-50%); padding: 6px 14px;
+  font-weight: 900; font-size: 14px; background: rgba(0,0,0,.6); border: 3px solid rgba(255,255,255,.22); border-radius: 12px;
+  box-shadow: 0 4px 0 rgba(0,0,0,.45); animation: blink 1.4s infinite;
+}
+body.need-click #click-hint { display: block; }
+@media (max-height: 540px) {
+  .lobby-lead { font-size: 13px; margin-bottom: 8px; }
+  #lobby-code { font-size: 28px; margin: 4px 0 10px; }
+  .seats { margin-bottom: 12px; }
+  #btn-host, #btn-go { font-size: 16px; padding: 9px 26px; }
+  #join-code { font-size: 20px; }
+}

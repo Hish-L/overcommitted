@@ -518,7 +518,24 @@ export function buildWorld(scene, { shadowSize = 2048 } = {}) {
   };
   const cell = (c, r) => (r >= 0 && r < H && c >= 0 && c < W ? grid[r][c] : { solid: true });
 
-  return { W, H, grid, stations, planters, tv, posters: posterMeshes, extinguisher, spawn, lift, elevator, toWorld, tileAt, cell };
+  // co-op: both players need the same office. layout() lists which desks the
+  // station people got; setLayout() re-seats ours to match the host's.
+  const layout = () => stations.filter((s) => DESK_STATIONS.includes(s.key)).map((s) => [s.key, s.c, s.r]);
+  function setLayout(list) {
+    const put = (key, c, r) => {
+      const i = stations.findIndex((s) => s.c === c && s.r === r), old = stations[i];
+      if (!old || old.key === key) return;
+      scene.remove(old.group, old.barBg, old.barFg);
+      if (old.label) { scene.remove(old.label); M.removeLabel(old.label); }
+      seated[key === 'W' ? 'delete' : 'add'](`${c},${r}`);
+      MAP[r][c] = key;
+      stations[i] = grid[r][c].station = makeStation(key, STATIONS[key], c, r);
+    };
+    for (const [, c, r] of layout()) put('W', c, r);
+    for (const [key, c, r] of list) put(key, c, r);
+  }
+
+  return { W, H, grid, stations, planters, tv, posters: posterMeshes, extinguisher, spawn, lift, elevator, toWorld, tileAt, cell, layout, setLayout };
 }
 
 // ---------------------------------------------------------------------------

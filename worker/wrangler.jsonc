@@ -1,0 +1,9 @@
+// Co-op lobby server. Deploy with: npx wrangler@4 deploy --config worker/wrangler.jsonc
+{
+  "name": "overcommitted-lobby",
+  "main": "index.js",
+  "compatibility_date": "2026-11-01",
+  "durable_objects": { "bindings": [{ "name": "LOBBY", "class_name": "Lobby" }] },
+  // the free plan only allows SQLite-backed Durable Objects
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Lobby"] }]
+}

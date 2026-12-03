@@ -38,6 +38,7 @@
         </div>
       </div>
       <div id="crosshair"></div>
+      <div id="click-hint">Click to look around</div>
       <div id="work-bar" class="hidden"><div></div></div>
       <div id="toasts"></div>
       <div id="held"></div>
@@ -83,10 +84,43 @@
         <p class="premise">You're the only cybersecurity engineer. Leadership has <i>a few ideas</i>.</p>
         <div class="buttons">
           <button id="btn-start" class="primary">Check In ▶</button>
+          <button id="btn-coop" class="blue">👥 Co-op</button>
           <button id="btn-townhall">🎤 Town hall demo</button>
           <button class="btn-guide">📖 Field Guide</button>
         </div>
       </div>
+      </div>
+    </div>
+
+    <!-- ====================== CO-OP LOBBY (2 players) =================== -->
+    <div id="lobby" class="screen hidden">
+      <div class="card">
+        <h2>👥 Co-op: two engineers, one backlog</h2>
+        <p class="lobby-lead">Leadership approved <i>one</i> extra headcount. Same office, same tickets, twice the hands.</p>
+
+        <!-- step 1: open a lobby, or type the code of your teammate's -->
+        <div id="lobby-pick">
+          <button id="btn-host" class="primary">Create a lobby</button>
+          <div class="lobby-or">or join your teammate's</div>
+          <form id="join-form">
+            <input id="join-code" maxlength="5" placeholder="CODE" aria-label="Lobby code" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="go" />
+            <button id="btn-join" class="blue">Join</button>
+          </form>
+        </div>
+
+        <!-- step 2: the lobby itself. Both press Go and the lift sets off -->
+        <div id="lobby-room" class="hidden">
+          <div class="lobby-label">Lobby code</div>
+          <button id="lobby-code" title="Copy the code" aria-label="Copy the lobby code"></button>
+          <div class="seats">
+            <div class="seat" id="seat-me"><i class="you"></i><div><b>You</b><span></span></div></div>
+            <div class="seat" id="seat-mate"><i class="mate"></i><div><b>Teammate</b><span></span></div></div>
+          </div>
+          <button id="btn-go" class="primary">Go ▶</button>
+        </div>
+
+        <p id="lobby-msg" role="status"></p>
+        <div class="buttons"><button id="btn-lobby-back">Back</button></div>
       </div>
     </div>
 
@@ -124,7 +158,11 @@
         <div id="go-stats"></div>
         <div id="go-best"></div>
         <div id="go-banner">See you in 2027!</div>
-        <div class="buttons"><button id="btn-restart" class="primary">Try again next quarter ↻</button></div>
+        <p id="go-mate" role="status"></p>
+        <div class="buttons">
+          <button id="btn-restart" class="primary">Try again next quarter ↻</button>
+          <button id="btn-leave" class="hidden">Leave co-op</button>
+        </div>
       </div>
     </div>
 

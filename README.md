@@ -23,6 +23,35 @@ Vite's base path is `/overcommitted/` in `vite.config.js`. After building, run
 `npm run preview` and open the printed URL with `/overcommitted/` to preview
 the deployed layout. Update the base path if the repository name or hosting changes.
 
+## Co-op (2 players)
+
+**Co-op** on the main menu puts two engineers in the same office (normal mode only). One player picks
+**Create a lobby** and gets a 5-character code; the other picks **Co-op**, types the code in, and once both
+press **Go** they ride the lift up together. Tickets, score, confidence and the backlog are shared. After a
+game over, **Go again** on both sides starts the next one in the same lobby.
+
+How it works:
+
+- `worker/` is a small Cloudflare Worker (one Durable Object per lobby). It only introduces the two
+  browsers: each opens one WebSocket, they swap WebRTC connection details through it, and both sockets
+  close as soon as the players are connected.
+- Everything after that (ready-up, the game, rematches) goes straight between the two browsers over a
+  WebRTC data channel. The lobby creator's game runs the rules and sends the other player a snapshot of the
+  office 20 times a second (`src/coop.js`).
+- So a session costs about 2 Worker requests and 3 Durable Object requests in total, however long it is
+  played. The free tier allows 100,000 of each per day.
+- Connections are direct (STUN only, no relay). Two players who are both behind strict NATs or a firewall
+  that blocks UDP won't be able to connect; the lobby says so.
+
+```bash
+npx wrangler@4 dev --config worker/wrangler.jsonc     # local lobby server on :8787 (npm run dev uses it)
+node worker/test.mjs                                  # check it (pass a wss:// URL to check the deployed one)
+npx wrangler@4 deploy --config worker/wrangler.jsonc  # deploy; the URL goes in src/net.js
+```
+
+The Worker only accepts connections from the game's own origins (`ORIGIN` in `worker/index.js`). Update
+that and `SERVER` in `src/net.js` if the game moves.
+
 ## How to play
 
 | Key | Action |
@@ -86,3 +115,4 @@ Everything that makes it funny lives in `src/data.js`:
 - `src/models.js`: low-poly meshes built from primitives (no asset files)
 - `src/ui.js` + `index.html` + `src/style.css`: HUD and menus
 - `src/audio.js`: synth sound effects through WebAudio
+- `src/net.js` + `src/coop.js` + `worker/`: 2-player co-op (connection, game sync, lobby server)
