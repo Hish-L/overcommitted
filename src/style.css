@@ -251,13 +251,36 @@ button.primary { background: #2bb673; box-shadow: 0 4px 0 #1a7a4b; }
 button:active { transform: translateY(3px); box-shadow: none; }
 .keys { margin-top: 14px; font-size: 12px; color: #9aa6bf; }
 h2 { margin-top: 0; }
-.guide-content table { width: 100%; border-collapse: collapse; font-size: 14px; }
-.guide-content td { padding: 6px 8px; border-bottom: 1px solid #333d55; vertical-align: top; }
-.guide-content td small { display: block; color: #9aa6bf; font-size: 11px; }
-.guide-content i { color: #9aa6bf; font-size: 12px; }
-.recipes { columns: 2; font-size: 13px; padding-left: 18px; }
-.recipes li { margin-bottom: 4px; break-inside: avoid; }
-.recipes span { font-size: 16px; }
+/* Field Guide: numbered tabs (they are the title), one short page at a time, Back / Next underneath.
+   Every size is in em off the card's font-size, which grows with the window: as big as its width and height allow */
+#guide .card { position: relative; font-size: clamp(13px, min(1.9vw, 3.6vh), 24px); width: min(46em, 96vw); }
+#guide button { font-size: 1em; }
+#btn-guide-close { position: absolute; top: .8em; right: .8em; padding: .2em .65em; }
+/* Back / Next stay in reach when a short screen makes the page scroll */
+#guide .buttons { position: sticky; bottom: 0; margin-top: .5em; padding: .5em 0 .6em; background: #20283a; }
+.g-tabs { display: flex; gap: .5em; flex-wrap: wrap; padding-right: 3em; }
+#guide .g-tabs button { font-size: .875em; padding: .35em .85em .35em .4em; opacity: .6; }
+#guide .g-tabs button.on { opacity: 1; background: #ffcf33; color: #2a1c00; border-color: #fff3c2; box-shadow: 0 4px 0 #a86f00, 0 7px 0 #5e3a00; text-shadow: none; }
+.g-tabs i { display: inline-block; width: 1.6em; margin-right: .4em; border-radius: 50%; background: rgba(0,0,0,.3); color: #fff; font-style: normal; line-height: 1.6; text-align: center; }
+/* every page sits in the same grid cell, so the card is as tall as the longest and never jumps */
+.g-pages { display: grid; margin-top: 1.25em; }
+.g-pages section { grid-area: 1 / 1; visibility: hidden; }
+.g-pages section.on { visibility: visible; }
+.g-pages p { margin: .95em 0 0; font-size: .9em; line-height: 1.7; color: #b9c3d8; }
+.g-pages p:first-child { margin-top: 0; }
+.g-tiles { display: flex; align-items: stretch; gap: .5em; }
+.g-tiles > span { align-self: center; font-size: 1.4em; font-weight: 900; color: #ffcf33; }
+.g-tiles > div { flex: 1; padding: .75em; background: #2a3349; border: 3px solid #3c4863; border-radius: .9em; box-shadow: 0 4px 0 #161c29; }
+.g-tiles i { display: block; font-size: 2em; font-style: normal; line-height: 1.2; }
+.g-tiles b { display: block; font-weight: 900; }
+.g-tiles small { display: block; margin-top: .15em; font-size: .8em; line-height: 1.35; color: #b9c3d8; }
+.g-rows { list-style: none; margin: 0; padding: 0; font-size: .9em; }
+.g-rows li { display: grid; grid-template-columns: 1fr 5.5em 1fr; align-items: baseline; padding: .4em 0; border-bottom: 1px solid #333d55; }
+.g-rows i { font-style: normal; color: #ffcf33; font-weight: 900; text-align: center; }
+.g-rows small { margin-left: .5em; font-size: .82em; color: #9aa6bf; }
+.g-fix { margin-top: .8em; }
+.g-fix li { grid-template-columns: 10.5em 1fr; }
+.g-fix span { color: #d7deec; }
 
 .go-title { font-size: 34px; font-weight: 900; color: #ff5b5b; }
 .review { background: #2a3346; border-radius: 12px; padding: 12px; margin: 12px 0; }

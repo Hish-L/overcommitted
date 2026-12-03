@@ -1,6 +1,6 @@
 // DOM-based HUD: initiative tickets, meters, toasts, speech bubbles, menus.
 import * as THREE from 'three';
-import { ITEMS, PROCESS, RECIPES, TUNING, PERFORMANCE_REVIEWS, GAME_OVER_REASONS, STATIONS, TOWNHALL_STATIONS, TOWNHALL_TICKETS } from './data.js';
+import { ITEMS, PROCESS, TUNING, PERFORMANCE_REVIEWS, GAME_OVER_REASONS, STATIONS, TOWNHALL_STATIONS, TOWNHALL_TICKETS } from './data.js';
 import { device, keyHint, onDeviceChange } from './device.js';
 import { labels } from './models.js';
 
@@ -392,20 +392,63 @@ export class UI {
     requestAnimationFrame(frame);
   }
 
-  // A cheat-sheet of how every deliverable is made.
+  // The Field Guide: four short pages, zero to hero, one idea each. The names, keys and
+  // numbers come from data.js and device.js, so it follows the rules and the device in use.
   buildGuide() {
-    const where = {};
-    for (const [k, d] of Object.entries(STATIONS)) if (d.kind === 'dispenser') where[d.item] = d.label;
-    const procLabel = { workstation: `💻 Dev Workstation <i>(${keyHint('work')})</i>`, meeting: '🗣️ Meeting Room <i>(auto — don\'t let it run long!)</i>', server: '🖥️ Server Rack <i>(auto — grab it before it catches fire!)</i>' };
-    const rows = [];
-    for (const [proc, map] of Object.entries(PROCESS)) {
-      for (const [raw, out] of Object.entries(map)) {
-        rows.push(`<tr><td>${ITEMS[raw].emoji} ${ITEMS[raw].name}<small>from ${where[raw]}</small></td><td>→ ${procLabel[proc]} →</td><td><b>${ITEMS[out].emoji} ${ITEMS[out].name}</b></td></tr>`);
-      }
-    }
-    rows.push(`<tr><td>☕ Coffee<small>from Coffee machine</small></td><td>→ ready as-is →</td><td><b>☕ Coffee</b></td></tr>`);
-    const recipes = RECIPES.map((r) => `<li><b>${r.name}</b> <span>${r.needs.map((n) => ITEMS[n].emoji).join(' ')}</span></li>`).join('');
-    const html = `<table>${rows.join('')}</table><h3>Known initiatives (leadership will invent more)</h3><ul class="recipes">${recipes}</ul>`;
-    for (const el of document.querySelectorAll('.guide-content')) el.innerHTML = html;
+    const cap = (action) => keyCaps(keyHint(action));
+    const key = (k) => `<kbd class="cap">${k}</kbd>`;
+    const item = (k) => `${ITEMS[k].emoji} ${ITEMS[k].name}`;
+    const from = {};
+    for (const d of Object.values(STATIONS)) if (d.kind === 'dispenser') from[d.item] = d.label;
+    const tiles = (list, arrow = '') => `<div class="g-tiles">${list.map(([emoji, title, text]) => `<div><i>${emoji}</i><b>${title}</b><small>${text}</small></div>`).join(arrow)}</div>`;
+    const controls = device.pad ? 'Left stick moves · right stick looks'
+      : device.touch ? 'Left thumb moves · right thumb looks'
+      : `${key('WASD')} move · ${key('MOUSE')} look`;
+    const dash = device.pad ? key(device.padA === '✕' ? '○' : 'Ⓑ') : device.touch ? key('💨') : key('SHIFT');
+    // one line per raw item: who has it → where it goes → what comes out
+    const where = { workstation: '💻', meeting: '🗣️', server: '🖥️' };
+    const makes = Object.entries(PROCESS).flatMap(([proc, map]) => Object.entries(map).map(([raw, out]) =>
+      `<li><span>${item(raw)} <small>${from[raw]}</small></span><i>→ ${where[proc]} →</i><b>${item(out)}</b></li>`)).join('');
+
+    const pages = [
+      ['The job', tiles([
+        ['🎫', 'Ticket', 'Its icons are what it needs.'],
+        ['🛠️', 'Make', 'Turn raw bits into finished things.'],
+        ['📁', 'Folder', `From ${STATIONS.F.label}. Add each finished thing.`],
+        ['🏛️', 'Deliver', 'It must match the ticket exactly.'],
+      ], '<span>→</span>') + `<p>${controls} · ${cap('grab')} grab or place · ${cap('work')} work</p>`],
+
+      ['Make it', `<ul class="g-rows">${makes}</ul>
+        <p>💻 Any free desk: put it down, then ${cap('work')}.<br>🗣️ ${STATIONS.M.label}, 🖥️ ${STATIONS.S.label}: leave it in, collect it before it turns to ${ITEMS.scopecreep.emoji} or 🔥.</p>`],
+
+      ['Stay employed', `<p>Overdue tickets and fires drain leadership confidence. At zero, or past ${TUNING.maxBacklog} open tickets, it is over.</p>
+        <ul class="g-rows g-fix">
+          <li><b>🔥 Fire</b><span>Grab the 🧯 Playbook, then ${cap('work')} at the flames.</span></li>
+          <li><b>${item('scopecreep')}</b><span>Bin it in the ${STATIONS.R.label} and start again.</span></li>
+          <li><b>🥀 Plants, papers</b><span>Walk up and ${cap('work')}.</span></li>
+          <li><b>🕵️ Audit</b><span>An urgent ticket. Do it first.</span></li>
+        </ul>`],
+
+      ['Pro moves', tiles([
+        ['⏱️', 'Slow stuff first', 'Start meetings and servers, then work a desk.'],
+        ['📁', 'Park the folder', 'On a desk. Fill it as things finish.'],
+        ['💨', 'Dash', `${dash} for a burst of speed.`],
+        ['🪑', 'Guard your desk', 'Colleagues never take one with your stuff on it.'],
+      ])],
+    ];
+    this.guidePages = pages.length;
+    $('.guide-content').innerHTML = `<div class="g-tabs">${pages.map(([name], n) => `<button data-go="${n}"><i>${n + 1}</i>${name}</button>`).join('')}</div>
+      <div class="g-pages">${pages.map(([, body]) => `<section>${body}</section>`).join('')}</div>`;
+    for (const b of document.querySelectorAll('.g-tabs button')) b.onclick = () => this.guideGo(+b.dataset.go);
+    this.guideGo(this.guidePage ?? 0);
+  }
+
+  // turn to a page of the Field Guide
+  guideGo(n) {
+    n = this.guidePage = Math.max(0, Math.min(this.guidePages - 1, n));
+    document.querySelectorAll('.g-tabs button').forEach((b, i) => b.classList.toggle('on', i === n));
+    document.querySelectorAll('.g-pages section').forEach((p, i) => p.classList.toggle('on', i === n));
+    $('#btn-guide-back').disabled = n === 0;
+    $('#btn-guide-next').textContent = n === this.guidePages - 1 ? 'Got it ✔' : 'Next ▶';
   }
 }

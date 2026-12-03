@@ -233,7 +233,7 @@ export class Game {
     this.townhallFinalePending = false;
     this.cinematic = null;
     this.slowT = 0;
-    this.peekIn = 25; // Ross leans in to check on you every 25s, starting after the first delivery
+    this.peekIn = 25; // town hall: Ross leans in to check on you every 25s, starting after the first delivery
     this.outageT = 0;
     this.shake = 0;
     this.lastRecipe = null;
@@ -271,6 +271,10 @@ export class Game {
   // dispensers close (person, sign and icon hidden). Normal mode restores them.
   setStations() {
     for (const st of this.world.stations) {
+      if (st.execs) { // the boardroom chair: RJ for the town hall, the anonymous suit otherwise
+        st.npc = st.execs[+this.townhall];
+        st.execs.forEach((e) => (e.visible = e === st.npc));
+      }
       if (st.def.kind !== 'dispenser') continue;
       const th = this.townhall && TOWNHALL_STATIONS[st.key];
       const open = !this.townhall || !!th;
@@ -426,7 +430,6 @@ export class Game {
     this.updateStations(dt);
     if (this.guest) { // the host's snapshots are the office; we only keep the bodies moving between them
       this.hotdesk.puppetStep(dt);
-      this.phil.update(dt);
       return;
     }
     this.hotdesk.update(dt);
@@ -436,7 +439,7 @@ export class Game {
     this.updateChaos(dt);
     this.updateReignite(dt);
     this.updateBeacon();
-    if (this.stats.delivered && (this.peekIn -= dt) <= 0) { // only once the first ticket is in
+    if (this.townhall && this.stats.delivered && (this.peekIn -= dt) <= 0) { // town hall only, and only once the first ticket is in
       this.peekIn = 25;
       this.ui.peek();
     }

@@ -1,4 +1,4 @@
-// Phil: wanders the floor at random, flailing, hurling "CIO OVERRIDE" tickets into
+// Phil (town hall demo only): wanders the floor at random, flailing, hurling "CIO OVERRIDE" tickets into
 // the air. Pure set dressing: no collisions, no effect on the rules.
 import * as THREE from 'three';
 import { makePerson, labelSprite } from './models.js';
@@ -58,6 +58,9 @@ export class Phil {
   reset() {
     for (const t of this.tickets) { this.game.scene.remove(t.mesh); t.mesh.material.dispose(); }
     this.tickets = [];
+    this.game.scene.remove(this.mesh);
+    this.mesh.visible = this.game.mode === 'townhall'; // solo and co-op go without him (invisible, so his name tag goes too)
+    if (!this.mesh.visible) return;
     const start = pick(this.floor);
     const p = this.world.toWorld(start.c, start.r);
     this.mesh.position.set(p.x, 0, p.z);
@@ -71,6 +74,7 @@ export class Phil {
   }
 
   update(dt) {
+    if (!this.mesh.parent) return;
     const m = this.mesh, ud = m.userData;
     if (!this.waypoints.length) {
       // new random destination somewhere reachable
@@ -119,7 +123,7 @@ export class Phil {
     }
     this.sayIn -= dt;
     if (this.sayIn <= 0 && this.game.tvView > 0) this.sayIn = 1; // not over a meeting / eAcademy close-up
-    if (this.sayIn <= 0 && !this.game.guest) { // co-op guest: the host's Phil does the talking (coop.js relays it)
+    if (this.sayIn <= 0) {
       this.sayIn = rand(4, 8);
       this.game.ui.bubble(m, pick(LINES));
     }

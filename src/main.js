@@ -175,9 +175,14 @@ function setPaused(p, remote = false) {
   if (game.state === 'playing') lockPointer();
   else unlockPointer();
 }
+const guideOpen = () => !$('#guide').classList.contains('hidden');
 function toggleGuide() {
   const open = $('#guide').classList.contains('hidden');
   ui.show('#guide', open);
+  if (open) { // from the menu: page one. Mid-game: straight to what makes what. Rebuilt, so its key hints match a controller picked up since
+    ui.guidePage = game.state === 'menu' ? 0 : 1;
+    ui.buildGuide();
+  }
   if (game.state === 'playing' || game.state === 'paused') {
     const was = game.state;
     if (open) { game.state = 'paused'; ui.show('#pause', false); }
@@ -344,6 +349,8 @@ $('#btn-lobby-back').onclick = () => {
 renderLobby();
 for (const b of document.querySelectorAll('.btn-guide')) b.onclick = toggleGuide;
 $('#btn-guide-close').onclick = toggleGuide;
+$('#btn-guide-back').onclick = () => ui.guideGo(ui.guidePage - 1);
+$('#btn-guide-next').onclick = () => (ui.guidePage < ui.guidePages - 1 ? ui.guideGo(ui.guidePage + 1) : toggleGuide());
 
 // ----------------------------------------------------------------- loop --
 const clock = new THREE.Clock();
@@ -363,18 +370,19 @@ function frame(now) {
     if (pressed.has('KeyY') && game.state === 'menu') startGame('townhall');
   }
   if (pressed.has('Tab')) toggleGuide();
+  if (guideOpen()) for (const [k, d] of [['ArrowLeft', -1], ['ArrowRight', 1]]) if (pressed.has(k)) ui.guideGo(ui.guidePage + d);
   // (ignore the Esc that the browser already used to release the mouse)
   if ((pressed.has('Escape') && performance.now() - unlockedAt > 250) || pressed.has('KeyP')) {
-    if (!$('#guide').classList.contains('hidden')) toggleGuide();
+    if (guideOpen()) toggleGuide();
     else setPaused(game.state === 'playing');
   }
   if (pressed.has('KeyM')) toggleMute();
   if (device.touch && portrait.matches) setPaused(true);
   if (pressed.has('Enter') && game.state === 'over' && document.activeElement?.tagName !== 'BUTTON') again(); // (a focused button takes Enter as a click)
-  else if (pressed.has('Enter') && game.state === 'menu' && !lobbyOpen()) startGame('normal');
+  else if (pressed.has('Enter') && game.state === 'menu' && !lobbyOpen() && !guideOpen()) startGame('normal');
   else if (game.state === 'intro' && (pressed.has('Enter') || pressed.has('Space'))) game.skipIntro();
   // 1-4 = the menu's rows, top to bottom
-  if (game.state === 'menu' && !lobbyOpen() && $('#guide').classList.contains('hidden')) {
+  if (game.state === 'menu' && !lobbyOpen() && !guideOpen()) {
     document.querySelectorAll('#menu .modes button').forEach((b, i) => pressed.has(`Digit${i + 1}`) && b.click());
   }
 
@@ -388,6 +396,7 @@ function frame(now) {
   renderer.render(scene, camera);
   ui.renderLabels(game.labelsOn);
   for (const p of game.world.posters) p.visible = game.state !== 'menu';
+  for (const o of game.world.townhallOnly) o.visible = game.townhall && game.state !== 'menu';
   // held item on top of everything (its own scene, depth cleared)
   if ((game.held || game.chores.can.visible) && game.state !== 'menu' && !game.cinematic && game.extView < 0.3) {
     renderer.autoClear = false;

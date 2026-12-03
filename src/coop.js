@@ -19,7 +19,7 @@ import * as THREE from 'three';
 
 const SEND_EVERY = 0.05;
 // text both players see; floats and the sounds below only reach whoever caused them
-const SHARED_UI = new Set(['float', 'toast', 'banner', 'setStatus', 'bubble', 'peek']);
+const SHARED_UI = new Set(['float', 'toast', 'banner', 'setStatus', 'bubble']);
 const OWN_SFX = new Set(['pickup', 'drop', 'type', 'wrong', 'hiss', 'drip', 'shred']);
 const ALL_SFX = ['done', 'deliver', 'email', 'overdue', 'alarm', 'ruin'];
 const r2 = (v) => Math.round(v * 100) / 100;
@@ -72,7 +72,7 @@ export class Coop {
       const st = this.all.findIndex((s) => s.npc === obj);
       if (st >= 0) return ['st', st];
       const bot = game.hotdesk.bots.find((b) => b.mesh === obj);
-      return bot ? ['bot', bot.id] : obj === game.phil.mesh ? ['phil'] : null;
+      return bot ? ['bot', bot.id] : null;
     };
     game.ui = new Proxy(ui, {
       get: (_, k) => {
@@ -134,7 +134,7 @@ export class Coop {
       const a = m.a;
       if (m.k === 'bubble') {
         const [kind, id] = a[0];
-        a[0] = kind === 'st' ? this.all[id]?.npc : kind === 'bot' ? g.hotdesk.bots.find((b) => b.id === id)?.mesh : g.phil.mesh;
+        a[0] = kind === 'st' ? this.all[id]?.npc : g.hotdesk.bots.find((b) => b.id === id)?.mesh;
         if (!a[0]) return;
       }
       if (SHARED_UI.has(m.k)) g.ui[m.k](...a);
@@ -167,7 +167,6 @@ export class Coop {
       if (!s.item && !s.fire && !s.chore && !s.progress) return; // most desks are empty: leave them out
       st[i] = [pack(s.item), r3(s.progress || 0), +!!s.done, r2(s.overT || 0), +!!s.fire, r2(s.extT || 0), s.chore?.kind ?? 0, r2(s.chore?.t ?? 0)];
     });
-    const phil = g.phil.mesh.position;
     return {
       t: 's',
       me: this.me(),
@@ -177,7 +176,6 @@ export class Coop {
       orders: g.orders.map((o) => [o.id, RECIPES.indexOf(o.recipe), o.timeTotal, r2(o.timeLeft), +o.overdue, +o.urgent]),
       st,
       bots: g.hotdesk.bots.map((b) => [b.id, r2(b.mesh.position.x), r2(b.mesh.position.z), r2(b.mesh.rotation.y), b.state, g.world.stations.indexOf(b.desk), b.shirt, b.tie]),
-      phil: [r2(phil.x), r2(phil.z)],
     };
   }
 
@@ -212,10 +210,6 @@ export class Coop {
       if (st.chore) st.chore.t = choreT;
     });
     g.hotdesk.puppets(s.bots);
-    // Phil strolls after the host's Phil (or jumps there if he's nowhere near)
-    const phil = g.phil, [px, pz] = s.phil;
-    if (Math.hypot(px - phil.mesh.position.x, pz - phil.mesh.position.z) > 3) phil.mesh.position.set(px, 0, pz);
-    phil.waypoints = [{ x: px, z: pz }];
   }
 
   // put what the teammate holds in their avatar's hands (packed: what the host says they hold)

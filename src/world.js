@@ -87,7 +87,8 @@ export function buildWorld(scene, { shadowSize = 2048 } = {}) {
   ];
   let posterIdx = 0;
   let extinguisher = null; // wall-side extinguisher on the oak table
-  const posterMeshes = []; // wall + table posters, hidden on the main menu (see main.js)
+  const posterMeshes = []; // wall posters, hidden on the main menu (see main.js)
+  const townhallOnly = []; // the town hall's own cast: name tags and RJ's photos. Solo and co-op never show them (see main.js)
 
   for (let r = 0; r < H; r++) {
     grid.push([]);
@@ -311,6 +312,7 @@ export function buildWorld(scene, { shadowSize = 2048 } = {}) {
     doors.forEach((door, i) => {
       doorPhoto[i].position.set(0, 0.25, 0.016);
       door.add(doorPhoto[i]);
+      townhallOnly.push(doorPhoto[i]);
     });
     return { x, z: z0 + 1.2, doors, car };
   }
@@ -370,7 +372,7 @@ export function buildWorld(scene, { shadowSize = 2048 } = {}) {
     }
 
     // NPC behind the desk
-    let npc = null;
+    let npc = null, execs = null;
     if (def.shirt != null || def.regular) {
       npc = def.regular === 'goatee' ? M.makeGoateeGuy()
         : def.regular === 'hacker' ? M.makeHacker()
@@ -395,14 +397,17 @@ export function buildWorld(scene, { shadowSize = 2048 } = {}) {
         const tag = M.labelSprite(['Pat', 'Lorna', 'Shiv'][c - MAP[r].indexOf('M')] ?? '', 0.17, '#3a2050');
         tag.position.set(0, 1.8, -0.58);
         group.add(tag);
+        townhallOnly.push(tag);
       }
     }
     const boardroomMiddle = key === 'D' && (
       (charAt(c - 1, r) === 'D' && charAt(c + 1, r) === 'D') || (charAt(c, r - 1) === 'D' && charAt(c, r + 1) === 'D'));
     if (boardroomMiddle) {
-      npc = M.makeExec();
-      npc.position.set(0, 0, -0.75);
-      group.add(npc);
+      // solo and co-op get an anonymous grey-haired suit in the chair, the town hall gets RJ
+      // (game.js setStations shows one and points st.npc at him). Fixed colours: co-op draws him twice
+      execs = [M.makeSuitPerson({ suit: 0x23293a, tie: 0xc0392b, skin: 0xe0ac69, hair: 0x888888, scale: 1.35 }), M.makeExec()];
+      npc = execs[0];
+      execs[1].visible = false;
       const tag = M.labelSprite('RJ', 0.17, '#8a6d1d');
       tag.position.set(0, 1.9, -0.75);
       group.add(tag);
@@ -411,14 +416,18 @@ export function buildWorld(scene, { shadowSize = 2048 } = {}) {
       patrizia.scale.setScalar(1.05);
       patrizia.position.set(0.7, 0, -0.85);
       // turned in toward each other, still open to the room; game.js animates the chat
-      npc.userData.chatAngle = 0.9;
       patrizia.rotation.y = -0.9;
-      npc.rotation.y = 0.9;
-      npc.userData.chatWith = patrizia.userData.person;
+      for (const e of execs) {
+        e.position.set(0, 0, -0.75);
+        e.rotation.y = e.userData.chatAngle = 0.9;
+        e.userData.chatWith = patrizia.userData.person;
+        group.add(e);
+      }
       group.add(patrizia);
       const ptag = M.labelSprite('Patrizia', 0.17, '#8a6d1d');
       ptag.position.set(0.7, 1.9, -0.85);
       group.add(ptag);
+      townhallOnly.push(tag, ptag);
     }
 
     // floating label (only for the first tile of a run of same stations)
@@ -460,7 +469,7 @@ export function buildWorld(scene, { shadowSize = 2048 } = {}) {
     scene.add(barBg, barFg);
 
     return {
-      key, def, kind: def.kind, c, r, x, z, dir, group, model, npc, label, slot, bump,
+      key, def, kind: def.kind, c, r, x, z, dir, group, model, npc, execs, label, slot, bump,
       dispense: def.kind === 'dispenser' ? { item: def.item, label: def.label, lines: def.lines } : null,
       item: null,
       progress: 0,
@@ -495,7 +504,7 @@ export function buildWorld(scene, { shadowSize = 2048 } = {}) {
       const poster = M.makePhotoPoster(url, { width, height });
       poster.position.set(x0 + ((i + 0.5) * (x1 - x0)) / PHOTO_POSTERS.length, 0.84 + height / 2, oak[0].z - M.OAK_DEPTH / 2 + 0.08);
       scene.add(poster);
-      posterMeshes.push(poster);
+      townhallOnly.push(poster);
     });
 
     // the office fire extinguisher, standing between the first two photos. In the
@@ -535,7 +544,7 @@ export function buildWorld(scene, { shadowSize = 2048 } = {}) {
     for (const [key, c, r] of list) put(key, c, r);
   }
 
-  return { W, H, grid, stations, planters, tv, posters: posterMeshes, extinguisher, spawn, lift, elevator, toWorld, tileAt, cell, layout, setLayout };
+  return { W, H, grid, stations, planters, tv, posters: posterMeshes, townhallOnly, extinguisher, spawn, lift, elevator, toWorld, tileAt, cell, layout, setLayout };
 }
 
 // ---------------------------------------------------------------------------
