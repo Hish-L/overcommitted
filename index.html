@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <meta name="theme-color" content="#1b2130" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Overcommitted" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 64 64'><g stroke='%231b2233' stroke-width='4' stroke-linejoin='round'><path d='M32 5C40 17 51 24 51 39A19 19 0 0 1 13 39C13 29 19 22 24 15C26 23 29 26 32 28C35 20 30 12 32 5Z' fill='%23ff4d3d'/><path d='M32 30C38 36 42 40 42 46A10 10 0 0 1 22 46C22 40 28 36 32 30Z' fill='%23ffc93c'/></g></svg>" />
+    <title>OVERCOMMITTED — A Cyber Division Simulator</title>
+  </head>
+  <body>
+    <!-- covers the raw HTML until style.css and the first 3D frame are ready (removed in main.js) -->
+    <div id="loading" style="position:fixed;inset:0;z-index:99999;background:#1b2130;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;font:700 28px system-ui,sans-serif;letter-spacing:.08em;transition:opacity .3s">
+      <img src="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 64 64'><g stroke='%231b2233' stroke-width='4' stroke-linejoin='round'><path d='M32 5C40 17 51 24 51 39A19 19 0 0 1 13 39C13 29 19 22 24 15C26 23 29 26 32 28C35 20 30 12 32 5Z' fill='%23ff4d3d'/><path d='M32 30C38 36 42 40 42 46A10 10 0 0 1 22 46C22 40 28 36 32 30Z' fill='%23ffc93c'/></g></svg>" width="64" height="64" alt="" style="animation:ld 1s ease-in-out infinite alternate" /><!-- same flame as icons.js; shown before any script runs -->
+      <div>LOADING…</div>
+      <style>@keyframes ld{to{transform:scale(1.25)}}</style>
+    </div>
+    <div id="app"></div>
+    <div id="world-ui"></div>
+
+    <!-- ============================== HUD ============================== -->
+    <div id="hud" class="hidden">
+      <div id="orders"></div>
+      <div id="stats">
+        <div class="stat"><label>Shareholder value</label><b id="score">$0M</b></div>
+        <div class="stat" id="backlog-box"><label>Backlog</label><b id="backlog">0 / 8</b></div>
+        <div class="conf">
+          <label>Leadership confidence <span id="conf-val">100</span></label>
+          <div class="conf-bar"><div id="conf-fill"></div></div>
+        </div>
+      </div>
+      <div id="crosshair"></div>
+      <div id="click-hint">Click to look around</div>
+      <div id="work-bar" class="hidden"><div></div></div>
+      <div id="toasts"></div>
+      <div id="held"></div>
+      <div id="status"></div>
+      <div id="controls">
+        <span class="full"><kbd>Mouse</kbd> look</span>
+        <span class="full"><kbd>WASD</kbd> move</span>
+        <span class="full"><kbd>Space</kbd> <span class="key-grab">grab / place</span><span class="key-all">talk</span></span>
+        <span class="full key-work"><kbd>E</kbd> hold to work</span>
+        <span class="full adv"><kbd>Shift</kbd> dash</span>
+        <span class="adv"><kbd>Tab</kbd> help</span>
+        <span><kbd>P</kbd> pause</span>
+        <span id="mute" title="M to mute">🔊</span>
+      </div>
+    </div>
+
+    <!-- ======================= TOUCH (phones/tablets) =================== -->
+    <div id="touch">
+      <div id="th-move" class="thint"><i></i>Drag to move</div>
+      <div id="th-look" class="thint">Drag to look</div>
+      <div id="stick"><div id="stick-knob"></div></div>
+      <button id="tb-pause" aria-label="Pause">⏸</button>
+      <div id="tbtns">
+        <button id="tb-main" class="tbtn" aria-label="Grab or place"><span class="ti">✋</span><span class="tl">Grab</span></button>
+        <button id="tb-work" class="tbtn" aria-label="Hold to work"><span class="ti">🛠️</span><span class="tl">Hold</span></button>
+        <button id="tb-dash" class="tbtn" aria-label="Dash"><span class="ti">💨</span></button>
+      </div>
+    </div>
+    <div id="rotate"><div class="r-icon">📱</div><p>Rotate your phone to landscape</p></div>
+
+    <div id="banner"></div>
+    <div id="peek" style="visibility: hidden"><!-- hidden until his first check-in (ui.peek clears it), so he never slides out on page load --><img src="/thumbsup.webp" alt="" /></div>
+    <div id="title-card"></div>
+
+    <!-- ============================== MENU ============================= -->
+    <div id="menu" class="screen">
+      <div class="menu-col">
+        <div class="logo">OVER<span>COMMITTED</span></div>
+        <div class="tagline">A Cyber Division Simulator 🛡️🔥</div>
+        <p class="premise">You're the only cybersecurity engineer. Leadership has <i>a few ideas</i>.</p>
+        <div class="modes">
+          <button id="btn-start" class="primary"><kbd class="cap kbd-only">1</kbd><span><b>Check In ▶</b><small>Solo shift: one engineer, every initiative</small></span></button>
+          <button id="btn-coop" class="blue"><kbd class="cap kbd-only">2</kbd><span><b>👥 Co-op</b><small>Two engineers, one backlog</small></span></button>
+          <button id="btn-townhall"><kbd class="cap kbd-only">3</kbd><span><b>🎤 Town hall</b><small>Walk the floor. Nothing is due</small></span></button>
+          <button class="btn-guide"><kbd class="cap kbd-only">4</kbd><span><b>📖 Field Guide</b><small>How any of this works</small></span></button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ====================== CO-OP LOBBY (2 players) =================== -->
+    <div id="lobby" class="screen hidden">
+      <div class="card">
+        <h2>👥 Co-op: two engineers, one backlog</h2>
+        <p class="lobby-lead">Leadership approved <i>one</i> extra headcount. Same office, same tickets, twice the hands.</p>
+
+        <!-- step 1: open a lobby, or type the code of your teammate's -->
+        <div id="lobby-pick">
+          <button id="btn-host" class="primary">Create a lobby</button>
+          <div class="lobby-or">or join your teammate's</div>
+          <form id="join-form">
+            <input id="join-code" maxlength="5" placeholder="CODE" aria-label="Lobby code" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="go" />
+            <button id="btn-join" class="blue">Join</button>
+          </form>
+        </div>
+
+        <!-- step 2: the lobby itself. Both press Go and the lift sets off -->
+        <div id="lobby-room" class="hidden">
+          <div class="lobby-label">Lobby code</div>
+          <button id="lobby-code" title="Copy the code" aria-label="Copy the lobby code"></button>
+          <div class="seats">
+            <div class="seat" id="seat-me"><i class="you"></i><div><b>You</b><span></span></div></div>
+            <div class="seat" id="seat-mate"><i class="mate"></i><div><b>Teammate</b><span></span></div></div>
+          </div>
+          <button id="btn-go" class="primary">Go ▶</button>
+        </div>
+
+        <p id="lobby-msg" role="status"></p>
+        <div class="buttons"><button id="btn-lobby-back">Back</button></div>
+      </div>
+    </div>
+
+    <div id="guide" class="screen hidden">
+      <div class="card wide">
+        <button id="btn-guide-close" aria-label="Close the Field Guide">✕</button>
+        <div class="guide-content"></div>
+        <div class="buttons">
+          <button id="btn-guide-back">◀ Back</button>
+          <button id="btn-guide-next" class="primary">Next ▶</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="pause" class="screen hidden">
+      <div class="card">
+        <h2>☕ Taking a "quick break"</h2>
+        <p>Your calendar shows 6 meetings during this break.</p>
+        <div class="buttons">
+          <button id="btn-resume" class="primary">Back to work</button>
+          <button class="btn-guide">📖 Field Guide</button>
+          <button id="btn-mute" class="touch-only">🔊 Sound on</button>
+          <button id="btn-quit">Quit to menu</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="gameover" class="screen hidden">
+      <div class="card">
+        <div class="go-title" id="go-title"></div>
+        <p id="go-reason"></p>
+        <div class="review">
+          <label>Annual performance review</label>
+          <div id="go-review-title"></div>
+          <p id="go-review-text"></p>
+        </div>
+        <div id="go-stats"></div>
+        <div id="go-best"></div>
+        <p id="go-mate" role="status"></p>
+        <div class="buttons">
+          <button id="btn-restart" class="primary">Try again next quarter ↻</button>
+          <button id="btn-leave" class="hidden">Leave co-op</button>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
