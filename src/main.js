@@ -67,7 +67,7 @@ document.addEventListener('pointerlockchange', () => {
   // running if it was just the window losing focus (blur fires around
   // the same time, so check once things settle)
   setTimeout(() => {
-    if (game.state === 'playing' && !locked() && document.hasFocus()) setPaused(true);
+    if (game.state === 'playing' && !locked() && document.hasFocus() && !guideOpen()) setPaused(true);
   }, 100);
 });
 document.addEventListener('mousemove', (e) => {
@@ -121,6 +121,7 @@ function pollPad(dt) {
     setPad(true);
   }
 }
+const IDLE = { down: () => false, pressed: () => false };
 const input = {
   down: (c) => down.has(c) || touch.down.has(c) || pad.down.has(c),
   pressed: (c) => pressed.has(c),
@@ -168,26 +169,25 @@ function setPaused(p, remote = false) {
   else if (game.state === 'paused' && !p) game.state = 'playing';
   if (game.state !== was) {
     if (!remote) conn?.send({ t: 'pause', p });
-    else if (!p) ui.show('#guide', false);
     $('#pause p').textContent = remote ? 'Your teammate called this one. The backlog waits for both of you.' : 'Your calendar shows 6 meetings during this break.';
   }
-  ui.show('#pause', game.state === 'paused' && $('#guide').classList.contains('hidden'));
-  if (game.state === 'playing') lockPointer();
+  ui.show('#pause', game.state === 'paused' && !guideOpen());
+  if (game.state === 'playing' && !guideOpen()) lockPointer();
   else unlockPointer();
 }
 const guideOpen = () => !$('#guide').classList.contains('hidden');
 function toggleGuide() {
-  const open = $('#guide').classList.contains('hidden');
+  const open = !guideOpen();
   ui.show('#guide', open);
   if (open) { // from the menu: page one. Mid-game: straight to what makes what. Rebuilt, so its key hints match a controller picked up since
     ui.guidePage = game.state === 'menu' ? 0 : 1;
     ui.buildGuide();
   }
+  // co-op: reading is not a pause, the office carries on (this only re-syncs the pause card and the mouse)
+  if (coop) return setPaused(game.state === 'paused');
   if (game.state === 'playing' || game.state === 'paused') {
-    const was = game.state;
     if (open) { game.state = 'paused'; ui.show('#pause', false); }
     else game.state = 'playing';
-    if (game.state !== was) conn?.send({ t: 'pause', p: open });
   }
   if (game.state === 'playing') lockPointer();
   else unlockPointer();
@@ -390,10 +390,10 @@ function frame(now) {
   }
 
   city.update(performance.now() / 1000);
-  touch.update(game, device.touch && (game.state === 'playing' || game.state === 'intro'));
-  game.update(dt, input);
+  touch.update(game, device.touch && !guideOpen() && (game.state === 'playing' || game.state === 'intro'));
+  game.update(dt, guideOpen() ? IDLE : input); // hands off the keyboard while reading (matters in co-op, where the guide doesn't pause)
   coop?.update(dt);
-  document.body.classList.toggle('need-click', !!coop && game.state === 'playing' && !locked() && !device.touch && !device.pad);
+  document.body.classList.toggle('need-click', !!coop && game.state === 'playing' && !guideOpen() && !locked() && !device.touch && !device.pad);
   if (game.state !== 'menu') ui.render(game, game.state === 'playing' ? dt : 0);
   if (game.state === 'over') unlockPointer();
   renderer.render(scene, camera);
