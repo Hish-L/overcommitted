@@ -48,7 +48,7 @@ export class UI {
         el.innerHTML = `
           <div class="t-head"><span>${o.urgent ? '🚨' : ''}</span><span class="t-time"></span></div>
           <div class="t-name">${o.recipe.name}</div>
-          <div class="t-needs">${o.recipe.needs.map((n) => `<span class="chip" data-n="${n}" title="${ITEMS[n].name}">${ITEMS[n].emoji}</span>`).join('')}</div>
+          <div class="t-needs" style="--n:${o.recipe.needs.length + 1}"><span class="t-folder" title="All of it, in one Project Folder">📁</span>${o.recipe.needs.map((n) => `<span class="chip" data-n="${n}" title="${ITEMS[n].name}">${ITEMS[n].emoji}</span>`).join('')}</div>
           <div class="t-bar"><div></div></div>`;
         $('#orders').appendChild(el);
         this.orderEls.set(o.id, el);
@@ -64,6 +64,8 @@ export class UI {
       el.classList.toggle('urgent', o.urgent && !o.overdue);
       el.classList.toggle('panic', !o.overdue && p < 0.2);
       for (const chip of el.querySelectorAll('.chip')) chip.classList.toggle('have', heldContents.includes(chip.dataset.n));
+      // the folder in your hands is exactly this ticket: hand it in
+      el.classList.toggle('ready', heldContents.length === o.recipe.needs.length && o.recipe.needs.every((n) => heldContents.includes(n)));
     }
 
     // meters
@@ -97,8 +99,11 @@ export class UI {
     this.lastHeldKey = key;
     const el = $('#held');
     el.classList.toggle('fire', info?.emoji === '🔥');
+    el.classList.remove('pop'); // a new hint pops, so it catches the eye
+    void el.offsetWidth;
+    el.classList.add('pop');
     if (!info) {
-      el.innerHTML = `<span class="h-empty">Hands free — grab something from a person or desk${device.touch ? '' : ` ${keyCaps(keyHint('grab'))}`}</span>`;
+      el.innerHTML = `<span class="h-empty">Hands free. Grab what a ticket needs from a person or desk${device.touch ? '' : ` ${keyCaps(keyHint('grab'))}`}</span>`;
       return;
     }
     el.innerHTML = `<span class="h-emoji">${info.emoji}</span><div><div class="h-name">${info.name}</div><div class="h-hint">${keyCaps(info.hint)}</div></div>`;
@@ -220,7 +225,7 @@ export class UI {
       const d = o.userData;
       if (!d.el) {
         d.el = document.createElement('div');
-        d.el.className = 'label';
+        d.el.className = `label ${d.cls ?? ''}`;
         d.el.textContent = d.text;
         d.el.style.background = d.bg;
         d.el.style.color = d.fg;
@@ -297,25 +302,28 @@ export class UI {
       : device.touch ? 'Left thumb moves · right thumb looks'
       : `${key('WASD')} move · ${key('MOUSE')} look`;
     const dash = device.pad ? key(device.padA === '✕' ? '○' : 'Ⓑ') : device.touch ? key('💨') : key('SHIFT');
-    // one line per raw item: who has it → where it goes → what comes out
-    const where = { workstation: '💻', meeting: '🗣️', server: '🖥️' };
+    // one row per raw item, in the order you do it: who has it → grab it → take it to a station → do this → you get
+    const st = (cls, text) => `<em class="g-st ${cls}">${text}</em>`;
+    const where = { workstation: st('workstation', `💻 ${STATIONS.W.label}`), meeting: st('meeting', `🗣️ ${STATIONS.M.label}`), server: st('server', `🖥️ ${STATIONS.S.label}`) };
+    const todo = { workstation: cap('work'), meeting: 'wait', server: 'wait' };
     const makes = Object.entries(PROCESS).flatMap(([proc, map]) => Object.entries(map).map(([raw, out]) =>
-      `<li><span>${item(raw)} <small>${from[raw]}</small></span><i>→ ${where[proc]} →</i><b>${item(out)}</b></li>`)).join('');
+      `<div>${st('person', from[raw])}<span>${item(raw)}</span><i>→</i>${where[proc]}<u>${todo[proc]}</u><i>→</i><b>${item(out)}</b></div>`)).join('');
 
     const pages = [
       ['The job', tiles([
         ['🎫', 'Ticket', 'Its icons are what it needs.'],
-        ['🛠️', 'Make', 'Turn raw bits into finished things.'],
-        ['📁', 'Folder', `From ${STATIONS.F.label}. Add each finished thing.`],
-        ['🏛️', 'Deliver', 'It must match the ticket exactly.'],
-      ], '<span>→</span>') + `<p>${controls} · ${cap('grab')} grab or place · ${cap('work')} work</p>`],
+        ['🛠️', 'Make', 'Get raw bits from people. Finish them at a station.'],
+        ['📁', 'Folder', 'It all goes in one folder, from the tray by the boardroom.'],
+        ['🏛️', 'Deliver', 'Hand it in. It must match the ticket exactly.'],
+      ], '<span>→</span>') + `<p>${controls} · ${cap('grab')} grab or place · ${cap('work')} work</p>
+        <p>Lost? The panel at the bottom says where to go next, and a yellow sign marks the spot.</p>`],
 
-      ['Make it', `<ul class="g-rows">${makes}</ul>
-        <p>💻 Any free desk: put it down, then ${cap('work')}.<br>🗣️ ${STATIONS.M.label}, 🖥️ ${STATIONS.S.label}: leave it in, collect it before it turns to ${ITEMS.scopecreep.emoji} or 🔥.</p>`],
+      ['Make it', `<div class="g-make"><div class="g-head"><b>Visit</b><b>Grab</b><i></i><b>Take it to</b><b>Then</b><i></i><b>You get</b></div>${makes}</div>
+        <p>💻 Any free desk with a computer. 🗣️ 🖥️ Collect it before it turns to ${ITEMS.scopecreep.emoji} or 🔥.<br>${item('coffee')} needs no work: grab it from the machine.</p>`],
 
       ['Stay employed', `<p>Overdue tickets and fires drain leadership confidence. At zero, or past ${TUNING.maxBacklog} open tickets, it is over.</p>
         <ul class="g-rows g-fix">
-          <li><b>🔥 Fire</b><span>Grab the 🧯 Playbook, then ${cap('work')} at the flames.</span></li>
+          <li><b>🔥 Fire</b><span>Grab the 🧯 Playbook from the oak table by the windows, then ${cap('work')} at the flames.</span></li>
           <li><b>${item('scopecreep')}</b><span>Bin it in the ${STATIONS.R.label} and start again.</span></li>
           <li><b>🥀 Plants, papers</b><span>Walk up and ${cap('work')}.</span></li>
           <li><b>🕵️ Audit</b><span>An urgent ticket. Do it first.</span></li>
@@ -323,7 +331,7 @@ export class UI {
 
       ['Pro moves', tiles([
         ['⏱️', 'Slow stuff first', 'Start meetings and servers, then work a desk.'],
-        ['📁', 'Park the folder', 'On a desk. Fill it as things finish.'],
+        ['📁', 'Folder shortcuts', 'Take a finished thing to the tray and it comes back in a folder. Or park a folder on a desk and fill it.'],
         ['💨', 'Dash', `${dash} for a burst of speed.`],
         ['🪑', 'Guard your desk', 'Colleagues never take one with your stuff on it.'],
       ])],

@@ -61,7 +61,7 @@ that and `SERVER` in `src/net.js` if the game moves.
 | WASD | Move / strafe |
 | ← / → | Turn (if you'd rather not use the mouse) |
 | Space | Grab / place / talk to people |
-| E (hold) | Work at a Dev Workstation, or fight a fire with the Playbook |
+| E (hold) | Work at a Dev Workstation, or fight a fire with the Playbook (the extinguisher on the oak table) |
 | Shift | Dash |
 | Tab | Field Guide (shows how every deliverable is made) |
 | P / Esc | Pause (Esc also releases the mouse) · M mute |
@@ -81,10 +81,15 @@ app, use "Add to Home Screen".
 | ⏸ | Pause, Field Guide, sound |
 
 1. Initiative tickets show up at the top. Each one lists the deliverables it needs.
-2. Get raw inputs from people (AI Vendor, Red Team, SOC, Architect, GRC, IT Helpdesk, Printer, Coffee).
-3. Process them. **Dev Workstations** need you to hold E. **Meeting Room / Legal / Finance / Server Racks** run on their own.
-4. Take a **Project Folder** from the PMO and put the finished deliverables in it.
+2. Get raw inputs from people (AI Vendor, Pentest Team, SOC, Sec Architect, IT Helpdesk) and the Coffee machine.
+3. Process them. **Dev Workstations** (any free desk with a computer) need you to hold E. The **Meeting Room** and
+   **Server Racks** run on their own.
+4. Put the finished deliverables in a **Project Folder** from the tray on the wall by the boardroom. Taking a
+   finished deliverable to the tray puts it straight into a new folder.
 5. Hand the folder in at the **Exec Boardroom**.
+
+The panel in the bottom-left corner says where the thing in your hands goes next, and a yellow sign bobs over
+the nearest places that will take it.
 
 **Hot-desking:** the day starts at 8:40 AM with every desk free. From 9:00 AM, colleagues step out of the
 lift and permanently claim workstations until only 3–4 are left, so plan where you work. They never take a

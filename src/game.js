@@ -2,10 +2,10 @@
 // chaos events and the inevitable collapse.
 import * as THREE from 'three';
 import { ITEMS, PROCESS, RECIPES, REQUESTERS, TOWNHALL_LAYOUT, TOWNHALL_STATIONS, TUNING } from './data.js';
-import { makePlayer, makeItemMesh, emojiSprite, emojiTexture, tickMatrix, labelSprite } from './models.js';
+import { makePlayer, makeItemMesh, makeExtinguisher, emojiSprite, emojiTexture, tickMatrix, labelSprite } from './models.js';
 import { HotDesk } from './hotdesk.js';
 import { Phil } from './phil.js';
-import { makeFire, animateFire, makeExtinguisher, makeSpray, sprayJet, smokeBurst, updateSpray } from './world.js';
+import { makeFire, animateFire, makeSpray, sprayJet, smokeBurst, updateSpray } from './world.js';
 import { Chores, CHORES } from './chores.js';
 import { GROUND } from './city.js';
 import { sfx } from './audio.js';
@@ -149,6 +149,15 @@ export class Game {
     scene.add(hl);
     this.highlight = hl;
 
+    // "go here" signs over the places what you're holding can go next (see flag())
+    this.flags = [0, 1, 2].map(() => {
+      const f = labelSprite('', 0.15, '#ffd23f', '#2a1a00');
+      f.userData.cls = 'go';
+      f.visible = false;
+      scene.add(f);
+      return f;
+    });
+
     this.coop = null; // 2-player co-op session (coop.js), set by main.js while one is on
     this.acting = null; // co-op host: the teammate, while the rules run on their behalf (see as())
     this.side = 0; // co-op: where we stand in the lift, left or right of centre
@@ -169,6 +178,7 @@ export class Game {
       if (st.initialItem) this.placeOn(st, new Item(st.initialItem, this.scene));
     }
     this.chores.reset();
+    for (const f of this.flags) f.visible = false;
     this.held?.dispose();
     this.held = null;
     this.hotdesk.reset();
@@ -528,7 +538,25 @@ export class Game {
 
     this.animatePlayer(dt, moving || this.dashT > 0);
     this.animateHeld(dt, moving);
-    this.ui.setHeld(this.describeHeld());
+    const info = this.describeHeld();
+    this.ui.setHeld(info);
+    this.flag(info);
+  }
+
+  // bobbing "go here" signs over the nearest few places what you're holding can go next
+  flag(info) {
+    const p = this.player.position, d2 = (s) => (s.x - p.x) ** 2 + (s.z - p.z) ** 2;
+    const at = [...(info?.at ?? [])].sort((a, b) => d2(a) - d2(b));
+    this.flags.forEach((f, i) => {
+      const st = at[i], u = f.userData;
+      f.visible = !!st;
+      if (!st) return;
+      f.position.set(st.slot.x, st.slot.y + (st.item?.def.tool ? 1.35 : st.item ? 0.85 : 0.55), st.slot.z); // clear of what's sitting there
+      if (u.text !== info.go) {
+        u.text = info.go;
+        if (u.el) u.el.textContent = u.text;
+      }
+    });
   }
 
   collide(pos) {
@@ -661,7 +689,7 @@ export class Game {
     this.held = item;
     if (this.acting) return; // the teammate's: coop.js puts it in their avatar's hands
     this.view.scene.add(item.mesh);
-    item.mesh.scale.setScalar(0.7);
+    item.mesh.scale.setScalar(item.def.tool ? 0.45 : 0.7); // the extinguisher is tall: keep it out of the way
     this.animateHeld(0, false);
   }
   takeHeld() {
@@ -766,6 +794,13 @@ export class Game {
           if (type === 'coffee') this.stats.coffee++;
         } else if (held.type === 'folder' && this.folderable(type)) {
           if (this.addToFolder(held, type, st.slot)) this.npcSay(st, pick(st.dispense.lines));
+        } else if (type === 'folder' && held.type !== 'folder') {
+          // the folder tray with something in hand: it goes straight into a fresh folder
+          const folder = new Item('folder', this.scene);
+          if (this.addToFolder(folder, held.type, st.slot)) {
+            this.takeHeld().dispose();
+            this.hold(folder);
+          }
         } else {
           this.ui.float(st.slot, 'Hands full!', 'info');
         }
@@ -794,7 +829,7 @@ export class Game {
           return;
         }
         if (held.type !== 'folder') {
-          this.ui.float(st.slot, 'Execs only accept Project Folders 📁', 'bad');
+          this.ui.float(st.slot, 'Execs only read 📁 Project Folders. Put it in one first', 'bad');
           sfx.wrong();
           return;
         }
@@ -908,7 +943,11 @@ export class Game {
     }
     if (st.kind !== 'workstation' || !st.item) return;
     const result = PROCESS.workstation[st.item.type];
-    if (!result) return;
+    if (!result) {
+      const proc = STATION_FOR[st.item.type];
+      if (proc && Math.random() < dt * 2) this.ui.float(st.slot, `Not a desk job. Take it to the ${procName(proc)}`, 'bad');
+      return;
+    }
     this.working = true;
     st.progress += dt / st.def.work;
     if (Math.random() < dt * 14) sfx.type();
@@ -940,6 +979,7 @@ export class Game {
       } else if (st.kind === 'dispenser') {
         if (!held) [icon, label] = ['✋', 'Grab'];
         else if (held.type === 'folder' && this.folderable(st.dispense.item)) [icon, label] = ['📥', 'Add'];
+        else if (st.dispense.item === 'folder' && held.type !== 'folder' && this.folderable(held.type)) [icon, label] = ['📁', 'Folder'];
       } else if (st.kind === 'trash') {
         if (held) [icon, label] = ['🗑️', 'Shred'];
       } else if (st.kind === 'deliver') {
@@ -965,24 +1005,60 @@ export class Game {
     this.ui.bubble(st.npc, text, cls);
   }
 
+  // What to do with what you're holding: the HUD hint (ui.setHeld), plus the stations it can go to
+  // next (`at`) and what their "go here" sign says (`go`, see flag()).
   describeHeld() {
-    const h = this.held;
+    const h = this.held, st = this.target, S = this.world.stations;
     if (this.townhall) {
-      const talk = this.chat(this.target);
+      const talk = this.chat(st);
       return { emoji: talk ? '💬' : '👀', name: '', hint: talk ? `${pressHint()} to say hello` : 'Nothing is due. Have a look around.', contents: [] };
     }
-    if (!h) return null;
-    const d = h.def;
-    let hint;
+    if (!h) {
+      // empty-handed, facing something of ours that wants attention
+      const it = st && !st.takenBy && !st.fire && !st.chore && st.item;
+      const out = it && st.kind === 'workstation' && ITEMS[PROCESS.workstation[it.type]];
+      if (out) return { emoji: it.def.emoji, name: it.def.name, hint: `${keyHint('work').replace(/^h/, 'H')} to turn it into ${out.emoji} ${out.name}` };
+      if (it && st.done) return { emoji: it.def.emoji, name: it.def.name, hint: `Ready! Grab it before it turns into ${st.def.ruin === 'fire' ? '🔥' : ITEMS[st.def.ruin].emoji}` };
+      // something's burning and the extinguisher is sitting somewhere: go and get it
+      const ext = S.some((s) => s.fire) && S.find((s) => s.item?.type === 'playbook' && !s.takenBy);
+      if (ext) return { emoji: '🔥', name: 'Production incident!', hint: `Grab the 🧯 Playbook, then ${keyHint('work')} at the flames`, go: '🧯 Grab this', at: [ext] };
+      return null;
+    }
+    const d = h.def, usable = (s) => !s.takenBy && !s.fire;
+    const trash = S.filter((s) => s.kind === 'trash');
+    let hint, go = '', at = [];
     if (h.type === 'folder') {
-      hint = h.contents.length
-        ? `Contains ${h.contents.map((t) => ITEMS[t].emoji).join(' ')} — add more or deliver to 🏛️ Exec Boardroom`
-        : 'Fill it with finished deliverables, then deliver to 🏛️ Exec Boardroom';
-    } else if (d.raw) hint = `Not ready yet → take to ${procName(STATION_FOR[h.type])}`;
-    else if (d.ruined) hint = 'Ruined by endless meetings. Toss it in the 🗑️ Shredder';
-    else if (d.tool) hint = `Face a 🔥 fire and ${keyHint('work')} to resolve the incident`;
-    else hint = 'Done! Put it in a 📁 Project Folder';
-    return { emoji: d.emoji, name: d.name, hint, contents: h.contents };
+      // the ticket this folder is for: the most urgent one that wants everything in it
+      const has = h.contents;
+      const open = this.orders.filter((o) => has.every((t) => o.recipe.needs.includes(t))).sort((a, b) => a.timeLeft - b.timeLeft);
+      const o = open.find((o) => o.recipe.needs.length === has.length) ?? open[0];
+      const missing = o ? o.recipe.needs.filter((t) => !has.includes(t)) : [];
+      if (!o) {
+        hint = has.length ? 'No open ticket wants this mix. The 🗑️ Shredder empties it' : 'Empty. Add the finished things a ticket asks for';
+        if (has.length) [go, at] = ['🗑️ Empty it', trash];
+      } else if (!missing.length) {
+        hint = `Ready: ${o.recipe.name}. Deliver it to the 🏛️ Exec Boardroom`;
+        [go, at] = ['🏛️ Deliver', S.filter((s) => s.execs)];
+      } else {
+        hint = `${o.recipe.name} still needs ${missing.map((t) => ITEMS[t].emoji).join(' ')}`;
+        // finished ones lying around (or on tap: coffee) that it still needs
+        [go, at] = ['📥 Add', S.filter((s) => usable(s) && missing.includes(s.item ? s.item.type : s.dispense?.item))];
+      }
+    } else if (d.raw) {
+      const proc = STATION_FOR[h.type], desk = proc === 'workstation';
+      hint = desk ? `Not ready. Put it on a free 💻 Dev Workstation, then ${keyHint('work')}` : `Not ready. Leave it in the ${procName(proc)}, it does the rest`;
+      [go, at] = [desk ? '💻 Work here' : `${procName(proc).split(' ')[0]} Leave it here`, S.filter((s) => usable(s) && !s.item && (desk ? s.kind === 'workstation' : s.def.proc === proc))];
+    } else if (d.ruined) {
+      hint = 'Ruined by endless meetings. Toss it in the 🗑️ Shredder';
+      [go, at] = ['🗑️ Shred it', trash];
+    } else if (d.tool) {
+      hint = `Face a 🔥 fire and ${keyHint('work')} to resolve the incident`;
+      [go, at] = ['🧯 Put it out', S.filter((s) => s.fire)];
+    } else {
+      hint = 'Done! It goes in a 📁 Project Folder: the tray by the boardroom, or one on a desk';
+      [go, at] = ['📁 Put it in a folder', S.filter((s) => usable(s) && (s.dispense?.item === 'folder' || (s.item?.type === 'folder' && s.item.contents.length < 4 && !s.item.contents.includes(h.type))))];
+    }
+    return { emoji: d.emoji, name: d.name, hint, contents: h.contents, go, at };
   }
 
   // -------------------------------------------------------------------------
@@ -1360,7 +1436,7 @@ export class Game {
         // the flames shrink and dim as the spray knocks them down
         animateFire(st.fireFx, t, (1 - 0.7 * Math.min(1, st.extT / TUNING.extinguishTime)));
       }
-      if (st.item) st.item.inner.userData.icon.position.y = 0.42 + Math.sin(t * 3 + st.c) * 0.03;
+      if (st.item) st.item.inner.userData.icon.position.y = (st.item.def.tool ? 0.95 : 0.42) + Math.sin(t * 3 + st.c) * 0.03; // the extinguisher is tall
     }
     this.extinguisher.visible = !!this.spraying || this.extLinger > 0;
     if (this.spraying?.fireFx && this.state === 'playing') {

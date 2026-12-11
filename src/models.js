@@ -642,19 +642,32 @@ export function makeCoffeeMachine() {
   return g;
 }
 
-export function makeCabinet() {
+// the folder tray: a low cabinet with an open tray of Project Folders on top
+export function makeFolderTray() {
   const g = new THREE.Group();
-  const c = box(0.8, 1.2, 0.7, 0x7d8794, { metalness: 0.4 });
-  c.position.y = 0.6;
+  const c = box(0.9, 0.8, 0.7, 0x7d8794, { metalness: 0.4 });
+  c.position.y = 0.4;
   g.add(c);
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < 2; i++) {
     const h = box(0.24, 0.04, 0.04, 0xcccccc);
-    h.position.set(0, 0.3 + i * 0.36, 0.37);
+    h.position.set(0, 0.22 + i * 0.36, 0.37);
     g.add(h);
   }
-  const t = box(0.8, 0.05, 0.6, 0xc9a77c);
-  t.position.set(0, 0.84, 0.55);
-  g.add(t);
+  const tray = box(0.66, 0.03, 0.5, 0x2c3440);
+  tray.position.set(0, 0.815, 0.05);
+  g.add(tray);
+  for (const [w, d, x, z] of [[0.66, 0.03, 0, -0.2], [0.03, 0.5, -0.33, 0.05], [0.03, 0.5, 0.33, 0.05]]) {
+    const rim = box(w, 0.1, d, 0x2c3440);
+    rim.position.set(x, 0.86, z);
+    g.add(rim);
+  }
+  // a slightly untidy stack of folders, in the colour of the one you carry
+  [0xf0b030, 0xe9a322, 0xf6c04a, 0xf0b030, 0xe9a322].forEach((col, i) => {
+    const f = box(0.42, 0.035, 0.32, col);
+    f.position.set((i % 2 ? 0.03 : -0.03), 0.85 + i * 0.037, 0.06);
+    f.rotation.y = (i - 2) * 0.07;
+    g.add(f);
+  });
   return g;
 }
 
@@ -1346,6 +1359,27 @@ function captionedPhoto(url, caption) {
 // ---------------------------------------------------------------------------
 // Items
 // ---------------------------------------------------------------------------
+// the fire extinguisher: the one you pick up (the Incident Response Playbook) and the one in the player's hands
+export function makeExtinguisher() {
+  const g = new THREE.Group();
+  const red = new THREE.MeshStandardMaterial({ color: 0xd8261c, roughness: 0.35, metalness: 0.2 });
+  const black = new THREE.MeshStandardMaterial({ color: 0x1a1a1a, roughness: 0.6 });
+  const can = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.34, 14), red);
+  can.castShadow = true;
+  const cap = new THREE.Mesh(new THREE.SphereGeometry(0.075, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), red);
+  cap.position.y = 0.17;
+  const valve = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.06, 0.12), black);
+  valve.position.set(0, 0.25, 0.03);
+  const horn = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.16, 10, 1, true), black);
+  horn.rotation.x = -Math.PI / 2; // wide end forward
+  horn.position.set(0, 0.25, 0.16);
+  const nozzle = new THREE.Object3D();
+  nozzle.position.set(0, 0.25, 0.25);
+  g.add(can, cap, valve, horn, nozzle);
+  g.userData.nozzle = nozzle;
+  return g;
+}
+
 export function makeItemMesh(def) {
   const g = new THREE.Group();
   let base;
@@ -1355,8 +1389,10 @@ export function makeItemMesh(def) {
     tab.position.set(-0.1, 0, -0.18);
     g.add(tab);
   } else if (def.tool) {
-    base = box(0.3, 0.38, 0.08, def.color);
-    base.position.y = 0.16;
+    base = makeExtinguisher();
+    base.scale.setScalar(1.4);
+    base.rotation.y = Math.PI / 2; // side-on, so the horn reads
+    base.position.y = 0.17 * 1.4;
   } else if (def.name === 'Coffee') {
     base = cyl(0.09, 0.07, 0.2, 0xffffff);
     base.position.y = 0.08;
@@ -1365,7 +1401,7 @@ export function makeItemMesh(def) {
   }
   g.add(base);
   const icon = emojiSprite(def.emoji, 0.46);
-  icon.position.y = 0.42;
+  icon.position.y = def.tool ? 0.95 : 0.42;
   g.add(icon);
   g.userData.icon = icon;
   return g;

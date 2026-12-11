@@ -55,8 +55,7 @@ export const STATIONS = {
        lines: ['Have you tried turning it off and on?', 'Ticket submitted. ETA: Q7.', 'Please use the portal next time.'] },
   J: { kind: 'dispenser', item: 'coffee',      label: 'Coffee',         shirt: null,
        lines: ['*gurgle*', 'Fuel for the backlog.', 'Decaf is out. Forever.'] },
-  F: { kind: 'dispenser', item: 'folder',      label: 'PMO Folders',    shirt: 0xe0a020,
-       lines: ['Another project? Here\'s a folder.', 'Please update the RAID log.', 'Is this in the roadmap?'] },
+  F: { kind: 'dispenser', item: 'folder',      label: 'Project Folders', shirt: null, lines: [] }, // a tray on the wall by the boardroom, nobody staffs it
 
   W: { kind: 'workstation', label: 'Dev Workstation', work: 2.6 },
 
@@ -77,13 +76,14 @@ export const STATIONS = {
 
 // ---------------------------------------------------------------------------
 // MAP  (# = wall, . = floor, letters = stations above, @ = player spawn,
-//       W = dev workstation desk, B = desk that starts with the Incident Response Playbook,
-//       O = oak ledge against the glass, w = white wall, p = two-tier planter,
+//       W = dev workstation desk,
+//       O = oak ledge against the glass (the fire extinguisher starts on it), w = white wall, p = two-tier planter,
 //       g = automatic glass sliding door where the hot-deskers come in,
 //       < = armchair on the right-hand window line, facing into the room,
 //       Y = the top-right desk where the goatee guy always sits,
 //       h = a desk with a black-hoodie hacker who's always there,
-//       n = the desk where the guy in the white shirt always sits)
+//       n = the desk where the guy in the white shirt always sits,
+//       F = the tray of Project Folders, on the wall beside the boardroom)
 // Every aisle between desk pairs is 2 tiles wide, so people seated on both
 // sides never block it.
 // Top, right and bottom borders are floor-to-ceiling glass; the left wall holds
@@ -93,10 +93,10 @@ export const STATIONS = {
 export const MAP = [
   '#wwwOOOOOOOOOOOOOOOww###',
   'J......................#',
-  '#......................#',
+  'F......................#',
   'R..Wn..WW..WW..WW..WY..<',
   'D..WW..WW..WW..WW..Wh..#',
-  'D..WW..WW..WW..WW..Bh..#',
+  'D..WW..WW..WW..WW..Wh..#',
   'D..WW..WW..WW..WW..Wh..<',
   'S......................#',
   'S.@....................#',
@@ -104,7 +104,7 @@ export const MAP = [
 ];
 
 // Stations staffed by a person who sits at a random desk (repeats = more desks).
-export const DESK_STATIONS = ['K', 'X', 'L', 'T', 'H', 'F'];
+export const DESK_STATIONS = ['K', 'X', 'L', 'T', 'H'];
 
 // ---------------------------------------------------------------------------
 // INITIATIVES (recipes) — what the higher-ups want. tier unlocks over time.
@@ -136,7 +136,7 @@ export const TOWNHALL_STATIONS = {
 };
 // Where they sit, every town hall: one team per block of desks, from the armchairs (right) towards the
 // boardroom (left), each facing the aisle on its boardroom side. The block beside RJ has no team.
-// [station, column, row] like world.layout(); IT Helpdesk and PMO are closed, so they get no desk.
+// [station, column, row] like world.layout(); IT Helpdesk is closed, so it gets no desk.
 export const TOWNHALL_LAYOUT = [['X', 19, 4], ['T', 15, 4], ['K', 11, 4], ['L', 7, 4]];
 
 export const REQUESTERS = [
@@ -164,11 +164,11 @@ export const TUNING = {
   townhallArriveEvery: [0.9, 1.6], // ...one every this-many seconds
   townhallBreakEvery: [9, 16], // town hall: someone heads to the bathroom every this-many seconds...
   townhallBreakAway: [6, 10],  // ...and is gone this long before walking back to their desk
-  spawnStart: 28,            // seconds between new initiatives at start
-  spawnMin: 7,               // ...and it only gets worse
-  spawnDecay: 0.92,          // multiplier per spawned initiative
-  baseTime: 55,              // ticket time = baseTime + perIngredient * n
-  perIngredient: 22,
+  spawnStart: 45,            // seconds between new initiatives at start
+  spawnMin: 16,              // ...and it only gets worse (reached about 17 minutes in)
+  spawnDecay: 0.97,          // multiplier per spawned initiative
+  baseTime: 70,              // ticket time = baseTime + perIngredient * n
+  perIngredient: 25,
   expirePenalty: 15,         // confidence lost when a ticket goes overdue
   overdueDrain: 0.35,        // confidence/sec per overdue ticket
   wrongPenalty: 6,
@@ -178,9 +178,9 @@ export const TUNING = {
   extinguishTime: 3.4,
   plantsEvent: true,         // plant-watering distraction on/off
   choreDrain: 0.25,          // confidence/sec per unwatered planter / unshredded paper pile
-  tierUnlock: [0, 60, 150],  // seconds into the game each tier unlocks
-  chaosStart: 90,
-  chaosEvery: [35, 55],
+  tierUnlock: [0, 150, 360], // seconds into the game each tier unlocks
+  chaosStart: 120,
+  chaosEvery: [50, 75],
   // office clock + hot-desking
   dayStart: 8 * 60 + 40,     // game starts at 8:40am (minutes after midnight)
   minutesPerSecond: 1,       // one real second = one office minute

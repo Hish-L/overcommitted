@@ -231,11 +231,17 @@ export function buildWorld(scene, { shadowSize = 2048 } = {}) {
         continue;
       }
 
-      const key = ch === 'B' ? 'C' : ch;
-      const def = STATIONS[key];
+      const def = STATIONS[ch];
       if (!def) throw new Error(`Unknown map char "${ch}"`);
-      const st = makeStation(key, def, c, r);
-      if (ch === 'B') st.initialItem = 'playbook';
+      const st = makeStation(ch, def, c, r);
+      if (ch === 'F' && posterIdx < posters.length) {
+        // the wall poster that hung on this bit of wall, now above the folder tray
+        const [txt, col] = posters[posterIdx++];
+        const p = M.makePoster(txt, col);
+        p.position.set(0, 1.3, -0.77);
+        st.group.add(p);
+        posterMeshes.push(p);
+      }
       stations.push(st);
       grid[r].push({ solid: true, station: st });
     }
@@ -374,7 +380,7 @@ export function buildWorld(scene, { shadowSize = 2048 } = {}) {
       case 'C': model = M.makeCubicleDesk(false); slotLocal.set(0, 0.89, 0.16); break;
       case 'S': model = M.makeServerRack(); slotLocal.set(0, 0.86, 0.5); break;
       case 'J': model = M.makeCoffeeMachine(); break;
-      case 'F': model = M.makeCabinet(); slotLocal.set(0, 0.87, 0.55); break;
+      case 'F': model = M.makeFolderTray(); slotLocal.set(0, 0.95, 0.06); break;
       case 'R': model = M.makeShredder(); slotLocal.set(0, 0.9, 0); break;
       case 'M': model = M.makeMeetingTable(); slotLocal.set(-0.1, 0.82, 0.1); break;
       case 'D': model = M.makeBoardroomWindow(); slotLocal.set(0, 0.92, 0.1); break;
@@ -538,14 +544,8 @@ export function buildWorld(scene, { shadowSize = 2048 } = {}) {
       townhallOnly.push(poster);
     });
 
-    // the office fire extinguisher, standing between the first two photos
-    const gap = PHOTO_POSTERS.length;
-    const extX = x0 + (x1 - x0) / gap;
-    const extinguisher = makeExtinguisher();
-    extinguisher.scale.setScalar(1.4);
-    extinguisher.rotation.y = Math.PI / 2; // side-on, so the horn reads
-    extinguisher.position.set(extX, 0.84 + 0.17 * 1.4, oak[0].z - M.OAK_DEPTH / 2 + 0.2);
-    scene.add(extinguisher);
+    // the office fire extinguisher (the Incident Response Playbook) starts here, between the first two photos
+    oak[2].initialItem = 'playbook';
   }
 
   const tileAt = (x, z) => {
@@ -677,29 +677,8 @@ export function animateFire(fx, t, k = 1) {
   fx.userData.light.intensity = (2.5 + Math.sin(t * 20) * 0.8) * k;
 }
 
-// --- fire extinguisher: a red canister for the player's hands, and one pool of
-// soft billboards shared by the spray jet, the steam off the flames and the smoke
+// --- extinguisher FX: one pool of soft billboards shared by the spray jet, the steam off the flames and the smoke
 // cloud left behind when the fire goes out
-export function makeExtinguisher() {
-  const g = new THREE.Group();
-  const red = new THREE.MeshStandardMaterial({ color: 0xd8261c, roughness: 0.35, metalness: 0.2 });
-  const black = new THREE.MeshStandardMaterial({ color: 0x1a1a1a, roughness: 0.6 });
-  const can = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.34, 14), red);
-  can.castShadow = true;
-  const cap = new THREE.Mesh(new THREE.SphereGeometry(0.075, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), red);
-  cap.position.y = 0.17;
-  const valve = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.06, 0.12), black);
-  valve.position.set(0, 0.25, 0.03);
-  const horn = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.16, 10, 1, true), black);
-  horn.rotation.x = -Math.PI / 2; // wide end forward
-  horn.position.set(0, 0.25, 0.16);
-  const nozzle = new THREE.Object3D();
-  nozzle.position.set(0, 0.25, 0.25);
-  g.add(can, cap, valve, horn, nozzle);
-  g.userData.nozzle = nozzle;
-  return g;
-}
-
 let puffTex = null;
 function puffTexture() {
   if (puffTex) return puffTex;
