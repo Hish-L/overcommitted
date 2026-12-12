@@ -81,6 +81,15 @@
           <button id="btn-townhall"><kbd class="cap kbd-only">3</kbd><span><b>🎤 Town hall</b><small>Walk the floor. Nothing is due</small></span></button>
           <button class="btn-guide"><kbd class="cap kbd-only">4</kbd><span><b>📖 Field Guide</b><small>How any of this works</small></span></button>
         </div>
+        <button id="btn-changelog" aria-haspopup="dialog">v<span id="app-version"></span> · What's new</button>
+      </div>
+    </div>
+
+    <div id="changelog" class="screen hidden" role="dialog" aria-modal="true" aria-labelledby="changelog-title">
+      <div class="card">
+        <button id="btn-changelog-close" aria-label="Close changelog">✕</button>
+        <h2 id="changelog-title">What's new</h2>
+        <div id="release-notes"></div>
       </div>
     </div>
 

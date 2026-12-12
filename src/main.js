@@ -11,6 +11,8 @@ import { TouchControls } from './touch.js';
 import { iconifyDOM } from './icons.js';
 import { connect } from './net.js';
 import { Coop } from './coop.js';
+import { releases } from './changelog.js';
+import packageJson from '../package.json';
 
 iconifyDOM(); // every emoji in the page becomes one of our SVG icons (icons.js)
 
@@ -83,6 +85,11 @@ const pressed = new Set();
 const BLOCK = new Set(['Space', 'Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
 window.addEventListener('keydown', (e) => {
   if (e.target.tagName === 'INPUT') return; // typing a lobby code, not playing
+  if (e.code === 'Tab' && changelogOpen()) {
+    e.preventDefault();
+    $('#btn-changelog-close').focus();
+    return;
+  }
   if (BLOCK.has(e.code)) e.preventDefault();
   if (!e.repeat) pressed.add(e.code);
   down.add(e.code);
@@ -144,6 +151,25 @@ const goFullscreen = () => {
 
 // ------------------------------------------------------------- screens --
 const $ = (s) => document.querySelector(s);
+$('#app-version').textContent = packageJson.version;
+$('#release-notes').innerHTML = releases.map(({ version, title, changes }) => `
+  <article class="release">
+    <h3><span>v${version}</span> ${title}</h3>
+    <ul>${changes.map((change) => `<li>${change}</li>`).join('')}</ul>
+  </article>`).join('');
+const changelogOpen = () => !$('#changelog').classList.contains('hidden');
+$('#btn-changelog').onclick = () => {
+  $('#menu').inert = true;
+  $('#changelog .card').scrollTop = 0;
+  ui.show('#changelog');
+  $('#btn-changelog-close').focus();
+};
+function closeChangelog() {
+  ui.show('#changelog', false);
+  $('#menu').inert = false;
+  $('#btn-changelog').focus();
+}
+$('#btn-changelog-close').onclick = closeChangelog;
 let mode = 'normal';
 function startGame(m = mode) {
   mode = m;
@@ -368,24 +394,25 @@ function frame(now) {
 
   pollPad(dt);
   // controller on the menus: A/✕ = Check In (or play again), Y/△ = Town hall
-  if (device.pad && (game.state === 'menu' || game.state === 'over') && !lobbyOpen()) {
+  if (device.pad && (game.state === 'menu' || game.state === 'over') && !lobbyOpen() && !changelogOpen()) {
     if (pressed.has('Space')) pressed.add('Enter');
     if (pressed.has('KeyY') && game.state === 'menu') startGame('townhall');
   }
-  if (pressed.has('Tab')) toggleGuide();
+  if (pressed.has('Tab') && !changelogOpen()) toggleGuide();
   if (guideOpen()) for (const [k, d] of [['ArrowLeft', -1], ['ArrowRight', 1]]) if (pressed.has(k)) ui.guideGo(ui.guidePage + d);
   // (ignore the Esc that the browser already used to release the mouse)
   if ((pressed.has('Escape') && performance.now() - unlockedAt > 250) || pressed.has('KeyP')) {
-    if (guideOpen()) toggleGuide();
+    if (changelogOpen()) closeChangelog();
+    else if (guideOpen()) toggleGuide();
     else setPaused(game.state === 'playing');
   }
   if (pressed.has('KeyM')) toggleMute();
   if (device.touch && portrait.matches) setPaused(true);
   if (pressed.has('Enter') && game.state === 'over' && document.activeElement?.tagName !== 'BUTTON') again(); // (a focused button takes Enter as a click)
-  else if (pressed.has('Enter') && game.state === 'menu' && !lobbyOpen() && !guideOpen()) startGame('normal');
+  else if (pressed.has('Enter') && game.state === 'menu' && !lobbyOpen() && !guideOpen() && !changelogOpen() && document.activeElement?.tagName !== 'BUTTON') startGame('normal');
   else if (game.state === 'intro' && (pressed.has('Enter') || pressed.has('Space'))) game.skipIntro();
   // 1-4 = the menu's rows, top to bottom
-  if (game.state === 'menu' && !lobbyOpen() && !guideOpen()) {
+  if (game.state === 'menu' && !lobbyOpen() && !guideOpen() && !changelogOpen()) {
     document.querySelectorAll('#menu .modes button').forEach((b, i) => pressed.has(`Digit${i + 1}`) && b.click());
   }
 
